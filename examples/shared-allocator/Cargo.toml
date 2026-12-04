@@ -1,0 +1,11 @@
+[package]
+name = "shared_allocator"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(delphi_allocator)"] }

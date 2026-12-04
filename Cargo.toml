@@ -1,0 +1,21 @@
+[package]
+name = "rust4delphi"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+rust-version = "1.97"
+license = "MIT OR Apache-2.0"
+description = "Statically link Rust crates into Win32 and Win64 Delphi applications."
+repository = "https://github.com/AccredoNZ/rust4delphi"
+readme = "README.md"
+keywords = ["delphi", "rust", "ffi", "static-linking"]
+categories = ["development-tools::ffi", "command-line-utilities"]
+include = ["/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE", "/src/**", "/build.ps1", "/tools/*.ps1", "/tools/python/*.py", "/tools/python/README.md", "/tools/rust/src/**"]
+
+[[bin]]
+name = "rust4delphi"
+path = "tools/rust/src/main.rs"
+
+[dependencies]
+sha2 = "=0.10.9"
+serde_json = "=1.0.150"

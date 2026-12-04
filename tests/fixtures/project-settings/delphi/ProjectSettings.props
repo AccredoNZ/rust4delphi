@@ -1,0 +1,8 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <DCC_Define>EXISTING_PROJECT;$(DCC_Define)</DCC_Define>
+    <DCC_UnitSearchPath>units;include;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+    <DCC_RangeChecking>true</DCC_RangeChecking>
+    <DCC_IntegerOverflowCheck>true</DCC_IntegerOverflowCheck>
+  </PropertyGroup>
+</Project>

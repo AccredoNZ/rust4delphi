@@ -1,0 +1,31 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <ProjectGuid>{EF62B080-3C5A-49BA-A418-8D9AC68DA09D}</ProjectGuid>
+    <ProjectVersion>20.1</ProjectVersion>
+    <MainSource>ExistingProject.dpr</MainSource>
+    <Config Condition="'$(Config)'==''">Release</Config>
+    <Platform Condition="'$(Platform)'==''">Win64</Platform>
+    <FrameworkType>None</FrameworkType>
+    <AppType>Console</AppType>
+    <DCC_ConsoleTarget>true</DCC_ConsoleTarget>
+    <DCC_ExeOutput>..\..\..\..\build\project-settings\$(Platform)\$(Config)\bin</DCC_ExeOutput>
+    <DCC_DcuOutput>..\..\..\..\build\project-settings\$(Platform)\$(Config)\dcu</DCC_DcuOutput>
+    <PostBuildEvent>&quot;$(MSBuildProjectDirectory)\$(DCC_ExeOutput)\ExistingProject.exe&quot; --post-build &gt; &quot;$(MSBuildProjectDirectory)\$(DCC_ExeOutput)\post-build.txt&quot;</PostBuildEvent>
+    <PostBuildEventIgnoreErrors>false</PostBuildEventIgnoreErrors>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Config)'=='Release'">
+    <DCC_Define>PROJECT_RELEASE;$(DCC_Define)</DCC_Define>
+    <DCC_Optimize>true</DCC_Optimize>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Config)'=='Debug'">
+    <DCC_Define>PROJECT_DEBUG;$(DCC_Define)</DCC_Define>
+    <DCC_Optimize>false</DCC_Optimize>
+    <DCC_DebugInformation>2</DCC_DebugInformation>
+    <DCC_LocalDebugSymbols>true</DCC_LocalDebugSymbols>
+  </PropertyGroup>
+  <Import Project="ProjectSettings.props"/>
+  <ItemGroup>
+    <DelphiCompile Include="$(MainSource)"><MainSource>MainSource</MainSource></DelphiCompile>
+  </ItemGroup>
+  <Import Project="$(BDS)\bin\CodeGear.Delphi.Targets"/>
+</Project>

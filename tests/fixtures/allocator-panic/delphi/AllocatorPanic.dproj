@@ -1,0 +1,17 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <MainSource>AllocatorPanic.dpr</MainSource>
+    <Config Condition="'$(Config)'==''">Release</Config>
+    <FrameworkType>None</FrameworkType>
+    <AppType>Console</AppType>
+    <DCC_ConsoleTarget>true</DCC_ConsoleTarget>
+    <DCC_Define>EXISTING_ALLOCATOR_PROJECT</DCC_Define>
+    <DCC_ExeOutput>..\..\..\..\build\project-settings-allocator\$(Platform)\bin</DCC_ExeOutput>
+    <DCC_DcuOutput>..\..\..\..\build\project-settings-allocator\$(Platform)\dcu</DCC_DcuOutput>
+    <SkipResGeneration>true</SkipResGeneration>
+  </PropertyGroup>
+  <ItemGroup>
+    <DelphiCompile Include="$(MainSource)"><MainSource>MainSource</MainSource></DelphiCompile>
+  </ItemGroup>
+  <Import Project="$(BDS)\bin\CodeGear.Delphi.Targets"/>
+</Project>

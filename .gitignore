@@ -1,0 +1,11 @@
+/target/
+/build*/
+*.log
+*.dcu
+*.exe
+*.map
+*.obj
+*.lib
+*.rsm
+*.tds
+__pycache__/
