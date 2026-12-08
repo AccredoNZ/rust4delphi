@@ -69,15 +69,7 @@ pub(super) fn validate_rdata(object: &[u8], image: &[u8], map: &str) -> Result<u
             continue;
         }
         relevant_sections += 1;
-        let names = coff
-            .symbols
-            .values()
-            .filter(|symbol| {
-                symbol.section == index as i32 + 1 && symbol.value == 0 && symbol.kind == 32
-            })
-            .map(|symbol| symbol.name.clone())
-            .collect::<Vec<_>>();
-        let mapped = verify_image::map_addresses(&map_index, &names);
+        let mapped = verify_image::section_map_addresses(&map_index, &coff, index + 1);
         let mask = verify_image::mask(section, 0)?;
         let anchored = mapped
             .iter()
@@ -219,15 +211,7 @@ fn validate_metadata_mode(
     for number in &required_code {
         let section = coff.section(*number)?;
         let mask = verify_image::mask(section, 0)?;
-        let names = coff
-            .symbols
-            .values()
-            .filter(|symbol| {
-                symbol.section == *number as i32 && symbol.value == 0 && symbol.kind == 32
-            })
-            .map(|symbol| symbol.name.clone())
-            .collect::<Vec<_>>();
-        let mapped_addresses = verify_image::map_addresses(&map_index, &names);
+        let mapped_addresses = verify_image::section_map_addresses(&map_index, &coff, *number);
         let anchored = mapped_addresses
             .iter()
             .copied()
@@ -256,7 +240,7 @@ fn validate_metadata_mode(
                     .filter(|address| mapped_addresses.contains(address))
                     .collect()
             };
-            unique(resolved, "code section")?
+            unique(resolved, &format!("code section {number}"))?
         };
         bases.insert(*number, base);
     }
@@ -774,8 +758,11 @@ mod image_regressions {
             )
             .unwrap();
             let handler_address = unique(
-                verify_image::map_addresses(&index, &[handler.0.into_bytes()])
+                index
+                    .get(&handler.0)
                     .into_iter()
+                    .flatten()
+                    .copied()
                     .collect(),
                 "handler",
             )

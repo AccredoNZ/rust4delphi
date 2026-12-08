@@ -298,18 +298,25 @@ pub(super) fn map_index(
     index
 }
 
-pub(super) fn map_addresses(
+pub(super) fn section_map_addresses(
     index: &HashMap<String, HashSet<usize>>,
-    names: &[Vec<u8>],
+    coff: &Coff,
+    section: usize,
 ) -> HashSet<usize> {
-    names
-        .iter()
-        .filter_map(|name| std::str::from_utf8(name).ok())
-        .flat_map(|name| {
+    coff.symbols
+        .values()
+        .filter(|symbol| symbol.section == section as i32 && symbol.kind == 32)
+        .filter_map(|symbol| {
+            std::str::from_utf8(&symbol.name)
+                .ok()
+                .map(|name| (name, symbol.value))
+        })
+        .flat_map(|(name, value)| {
             index
                 .get(name)
                 .into_iter()
-                .flat_map(|values| values.iter().copied())
+                .flatten()
+                .filter_map(move |address| address.checked_sub(value))
         })
         .collect()
 }
@@ -352,6 +359,35 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn section_map_anchors_use_nonzero_symbol_offsets() {
+        let index = map_index(
+            "0001:00000010 Unit.function\n0001:00000130 Unit...?catch$0@function\n0001:00000150 Unit...?dtor$0@function",
+            0x1000,
+            true,
+        );
+        let symbol = |name: &[u8], value, section| CoffSymbol {
+            name: name.to_vec(),
+            value,
+            section,
+            kind: 32,
+        };
+        let coff = Coff {
+            sections: Vec::new(),
+            symbols: HashMap::from([
+                (0, symbol(b"function", 0, 1)),
+                (1, symbol(b"?catch$0@function", 0x30, 1)),
+                (2, symbol(b"?dtor$0@function", 0x50, 1)),
+                (3, symbol(b"?catch$0@function", 0x2000, 1)),
+                (4, symbol(b"function", 0, 2)),
+            ]),
+        };
+        assert_eq!(
+            section_map_addresses(&index, &coff, 1),
+            HashSet::from([0x1010, 0x1100])
+        );
+    }
+
     #[test]
     fn map_suffix_lookup_retains_distinct_addresses() {
         let index = map_index(
