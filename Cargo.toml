@@ -1,8 +1,9 @@
 [package]
 name = "rust4delphi"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 autotests = false
+default-run = "rust4delphi"
 rust-version = "1.97"
 license = "MIT OR Apache-2.0"
 description = "Statically link Rust crates into Win32 and Win64 Delphi applications."
@@ -10,12 +11,39 @@ repository = "https://github.com/AccredoNZ/rust4delphi"
 readme = "README.md"
 keywords = ["delphi", "rust", "ffi", "static-linking"]
 categories = ["development-tools::ffi", "command-line-utilities"]
-include = ["/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE", "/src/**", "/build.ps1", "/tools/*.ps1", "/tools/python/*.py", "/tools/python/README.md", "/tools/rust/src/**"]
+include = ["/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE", "/src/*.inc", "/src/allocator.rs", "/tools/rust/src/**", "/tests/proofs/*.rs", "/tests/windows_exports.rs", "/tests/fixtures/rust-symbol-names.json"]
+
+[lib]
+path = "tools/rust/src/lib.rs"
 
 [[bin]]
 name = "rust4delphi"
 path = "tools/rust/src/main.rs"
 
+[[bin]]
+name = "cargo-rust4delphi"
+path = "tools/rust/src/cargo-main.rs"
+
 [dependencies]
 sha2 = "=0.10.9"
 serde_json = "=1.0.150"
+
+regex = "1.12"
+serde = { version = "1.0", features = ["derive"] }
+[target.'cfg(windows)'.dependencies]
+ureq = { version = "3", default-features = false, features = ["native-tls", "json"] }
+
+[dev-dependencies]
+flate2 = "1"
+
+[[test]]
+name = "coff_regressions"
+path = "tests/coff_regressions.rs"
+
+[[test]]
+name = "native_build"
+path = "tests/native_build.rs"
+
+[[test]]
+name = "installed_package"
+path = "tests/installed_package.rs"

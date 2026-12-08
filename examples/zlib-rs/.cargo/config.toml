@@ -1,0 +1,2 @@
+[env]
+LIBZ_RS_SYS_PREFIX = { value = "rszng_", force = true }

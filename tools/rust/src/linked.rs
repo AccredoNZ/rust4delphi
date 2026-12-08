@@ -722,3 +722,85 @@ mod tests {
         );
     }
 }
+
+#[cfg(all(test, windows))]
+mod image_regressions {
+    use super::*;
+    use std::{fs, path::PathBuf};
+    #[test]
+    #[ignore = "Requires images from the native Win32/Win64 integration matrix"]
+    fn linked_metadata_rejects_all_corruption_controls() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("build/native-build");
+        for (folder, unwind) in [("project", false), ("allocator-panic", true)] {
+            let results = root.join(folder).join("win64/results");
+            let inputs: serde_json::Value = serde_json::from_slice(
+                &fs::read(results.join("delphi-build-inputs.json")).unwrap(),
+            )
+            .unwrap();
+            let output: serde_json::Value =
+                serde_json::from_slice(&fs::read(results.join("application-output.json")).unwrap())
+                    .unwrap();
+            let prepared = &inputs["prepared"];
+            let object = fs::read(prepared["CombinedObject"].as_str().unwrap()).unwrap();
+            let image = fs::read(output["Application"].as_str().unwrap()).unwrap();
+            let map = fs::read_to_string(
+                PathBuf::from(output["Map"].as_str().unwrap()).with_extension("linker.map"),
+            )
+            .unwrap();
+            let anchor = fs::read(root.join(folder).join("win64/delphi-unmerged.exe")).unwrap();
+            let direct = fs::read_to_string(prepared["DirectMap"].as_str().unwrap()).unwrap();
+            let declarations =
+                fs::read_to_string(prepared["NativeDeclarations"].as_str().unwrap()).unwrap();
+            let check = |data: &[u8]| {
+                if unwind {
+                    validate_unwind(&object, data, &map, &anchor, false)
+                } else {
+                    validate_metadata(
+                        &object,
+                        data,
+                        &map,
+                        &anchor,
+                        Some(&direct),
+                        Some(&declarations),
+                    )
+                }
+            };
+            let sites = check(&image).unwrap();
+            let pe = Pe::parse(&image).unwrap();
+            let index = verify_image::map_index(&map, pe.section(b".text").unwrap().rva, true);
+            let handler = handler_binding(
+                (!unwind).then_some(direct.as_str()),
+                (!unwind).then_some(declarations.as_str()),
+            )
+            .unwrap();
+            let handler_address = unique(
+                verify_image::map_addresses(&index, &[handler.0.into_bytes()])
+                    .into_iter()
+                    .collect(),
+                "handler",
+            )
+            .unwrap();
+            let mut mutations = vec![
+                ("pdata", sites.pdata),
+                ("xdata", sites.xdata),
+                ("initialized-size", pe.optional + 8),
+                ("handler", pe.raw_for_rva(handler_address).unwrap()),
+            ];
+            if let Some(site) = sites.data {
+                mutations.push(("data-relocation", site));
+            }
+            for (label, site) in mutations {
+                let mut bad = image.clone();
+                bad[site] ^= 1;
+                assert!(check(&bad).is_err(), "{folder} accepted corrupt {label}");
+            }
+            let site = validate_rdata(&object, &image, &map).unwrap();
+            let mut bad = image.clone();
+            bad[site] ^= 1;
+            assert!(
+                validate_rdata(&object, &bad, &map).is_err(),
+                "{folder} accepted corrupt rdata"
+            );
+        }
+    }
+}

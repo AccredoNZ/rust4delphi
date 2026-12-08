@@ -51,7 +51,7 @@ mod tests {
     use super::check;
 
     #[test]
-    fn import_slots_match_python_validator() {
+    fn assignments_do_not_replace_import_declarations() {
         assert_eq!(
             check(
                 " U __imp_A\n U __imp_B\n U __imp_A",

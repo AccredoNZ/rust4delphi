@@ -2,12 +2,12 @@
 
 From the kit root:
 
-```powershell
-pwsh -NoProfile -File .\examples\panic-unwind\build.ps1 -Arch win64
+```console
+cargo rust4delphi build examples/panic-unwind --arch win64 --run
 ```
 
-Use `-Arch win32` for Win32. Rust uses its default allocator in this example.
-The build enables `-PanicUnwind` so `std::panic::catch_unwind` can catch a panic
+Use `--arch win32` for Win32. Rust uses its default allocator in this example.
+The project configures `panic-unwind = true` so `std::panic::catch_unwind` can catch a panic
 inside Rust.
 
 [`src/lib.rs`](src/lib.rs) exports `rust_try_sum`. It allocates a vector, sums
@@ -29,9 +29,7 @@ Rust's default panic hook also prints a diagnostic to stderr for the caught pani
 Catching a panic does not undo earlier side effects; recovery belongs to the
 Rust API.
 
-Add `-Tool Python` for the interpreted tools or `-DebugSymbols` for a bound PDB.
-`-Studio`, `-MsvcTools`, `-Python` and `-Cargo` override tool paths. Output is under
-`build/examples/panic-unwind/<arch>/`.
+Add `--debug-symbols` for a bound PDB. Output is under this crate's `target/rust4delphi/<arch>/` directory.
 
 See [panic setup](../../docs/panic-unwind.md) to apply this to your API.
 [Shared allocation](../shared-allocator/) is a separate option.

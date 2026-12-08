@@ -2,22 +2,10 @@ use sha2::{Digest, Sha256};
 use std::{
     env, fs,
     path::{Path, PathBuf},
-    process::Command,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 const ASSETS: &[(&str, &[u8])] = &[
-    (
-        "build.ps1",
-        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/build.ps1")),
-    ),
-    (
-        "src/DelphiRustKit.psm1",
-        include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/src/DelphiRustKit.psm1"
-        )),
-    ),
     (
         "src/allocator.rs",
         include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/allocator.rs")),
@@ -33,83 +21,6 @@ const ASSETS: &[(&str, &[u8])] = &[
     (
         "src/startup.inc",
         include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/startup.inc")),
-    ),
-    (
-        "tools/build_delphi_project.ps1",
-        include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tools/build_delphi_project.ps1"
-        )),
-    ),
-    (
-        "tools/python/check_distinct_rdata_refs.py",
-        include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tools/python/check_distinct_rdata_refs.py"
-        )),
-    ),
-    (
-        "tools/python/check_unwind_rdata_refs.py",
-        include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tools/python/check_unwind_rdata_refs.py"
-        )),
-    ),
-    (
-        "tools/python/check_xdata_merge.py",
-        include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tools/python/check_xdata_merge.py"
-        )),
-    ),
-    (
-        "tools/complete_delphi_build.ps1",
-        include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tools/complete_delphi_build.ps1"
-        )),
-    ),
-    (
-        "tools/python/extract_typeinfo.py",
-        include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tools/python/extract_typeinfo.py"
-        )),
-    ),
-    (
-        "tools/python/independent_validate.py",
-        include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tools/python/independent_validate.py"
-        )),
-    ),
-    (
-        "tools/python/independent_validate_unwind.py",
-        include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tools/python/independent_validate_unwind.py"
-        )),
-    ),
-    (
-        "tools/python/merge_xdata.py",
-        include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tools/python/merge_xdata.py"
-        )),
-    ),
-    (
-        "tools/python/prepare_rust.py",
-        include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tools/python/prepare_rust.py"
-        )),
-    ),
-    (
-        "tools/python/validate_bindings.py",
-        include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tools/python/validate_bindings.py"
-        )),
     ),
     (
         "LICENSE-MIT",
@@ -250,19 +161,7 @@ pub(crate) fn dispatch(arguments: &[String]) -> Result<bool, String> {
         println!("{}", kit.display());
         return Ok(true);
     }
-    let status = Command::new("pwsh")
-        .arg("-NoProfile")
-        .arg("-File")
-        .arg(kit.join("build.ps1"))
-        .args(&arguments[2..])
-        .status()
-        .map_err(|error| format!("Could not start PowerShell 7: {error}"))?;
-    if !status.success() {
-        return Err(format!(
-            "Delphi build failed with exit {}",
-            status.code().unwrap_or(1)
-        ));
-    }
+    crate::build::run(&arguments[2..], kit)?;
     Ok(true)
 }
 

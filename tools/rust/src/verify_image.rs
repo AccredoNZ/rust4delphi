@@ -313,3 +313,53 @@ pub(super) fn map_addresses(
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn masked_searches_match_bytewise_checks() {
+        let mut state = 7281u64;
+        let mut byte = || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (state >> 32) as u8
+        };
+        for length in 1..128 {
+            let pattern = (0..length).map(|_| byte()).collect::<Vec<_>>();
+            let mask = (0..length).map(|_| byte() % 2 != 0).collect::<Vec<_>>();
+            let mut haystack = (0..256).map(|_| byte()).collect::<Vec<_>>();
+            for (index, value) in pattern.iter().enumerate() {
+                haystack[80 + index] = if mask[index] { byte() } else { *value };
+            }
+            let expected = (0..=haystack.len() - pattern.len())
+                .filter(|&offset| {
+                    pattern
+                        .iter()
+                        .enumerate()
+                        .all(|(i, b)| mask[i] || haystack[offset + i] == *b)
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(matches(&haystack, &pattern, &mask, 0).unwrap(), expected);
+            for offset in [0, 7, 80, 128, 256, 257, usize::MAX] {
+                let expected = offset
+                    .checked_add(length)
+                    .is_some_and(|end| end <= haystack.len())
+                    && pattern
+                        .iter()
+                        .enumerate()
+                        .all(|(i, b)| mask[i] || haystack[offset + i] == *b);
+                assert_eq!(match_at(&haystack, &pattern, &mask, offset), expected);
+            }
+        }
+    }
+    #[test]
+    fn map_suffix_lookup_retains_distinct_addresses() {
+        let index = map_index(
+            "0001:00000010 Unit...rust_name\n0001:00000020 Unit.other\n0001:00000030 Unit...rust_name",
+            0x1000,
+            true,
+        );
+        assert_eq!(index["rust_name"], HashSet::from([0x1010, 0x1030]));
+        assert_eq!(index["other"], HashSet::from([0x1020]));
+    }
+}

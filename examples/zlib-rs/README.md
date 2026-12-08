@@ -2,11 +2,11 @@
 
 Build and run the small compression demo from the kit root:
 
-```powershell
-pwsh -NoProfile -File .\examples\zlib-rs\build.ps1 -Arch win64
+```console
+cargo rust4delphi build examples/zlib-rs --arch win64 --run
 ```
 
-Use `-Arch win32` for Win32. The application compresses a Delphi byte array,
+Use `--arch win32` for Win32. The application compresses a Delphi byte array,
 decompresses it, checks the restored text, and prints:
 
 ```text
@@ -32,11 +32,7 @@ calls zlib-rs's native Rust API. The same static library also exports the
 zlib-compatible C ABI from `libz-rs-sys` with the `rszng_` prefix; the Delphi unit
 declares that interface too.
 
-The command uses the kit's root build driver and compiled Rust tools
-automatically. Add `-Tool Python` for the interpreted tools or `-DebugSymbols`
-for a bound PDB. `-Studio`, `-MsvcTools`, `-Python` and `-Cargo` override installed
-tool paths. Cargo obtains the locked zlib dependencies on first use. Output is
-under `build/examples/zlib-rs/<arch>/`.
+Add `--debug-symbols` for a bound PDB. Output is under this crate's `target/rust4delphi/<arch>/` directory.
 
 The [comparison suite](../../tests/zlib-rs/) exercises the C API, native Rust API,
 Delphi zlib, streams and damaged-input handling. See the

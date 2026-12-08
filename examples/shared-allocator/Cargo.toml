@@ -9,3 +9,7 @@ crate-type = ["staticlib"]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(delphi_allocator)"] }
+
+[package.metadata.rust4delphi]
+entry-symbol = "rust_sum"
+delphi-allocator = true

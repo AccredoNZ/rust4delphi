@@ -6,3 +6,7 @@ publish = false
 
 [lib]
 crate-type = ["staticlib"]
+
+[package.metadata.rust4delphi]
+entry-symbol = "rust_try_sum"
+panic-unwind = true

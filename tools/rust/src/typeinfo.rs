@@ -232,3 +232,44 @@ mod tests {
         assert!(super::normalize(&[0; 17], "win64").is_err());
     }
 }
+
+#[cfg(all(test, windows))]
+mod installed_image_tests {
+    use super::*;
+    use std::path::PathBuf;
+    #[test]
+    #[ignore = "Requires CRT support objects from the native Win32/Win64 integration matrix"]
+    fn extraction_provenance_and_overwrite_rejection() {
+        let root =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("build/native-build/panic-unwind");
+        for (arch, target) in [("win32", "x86"), ("win64", "x64")] {
+            let directory = root
+                .join("cargo-target/rust4delphi")
+                .join(arch)
+                .join("objects/typeinfo");
+            let report = fs::read(directory.join("typeinfo-provenance.json")).unwrap();
+            let provenance: Value = serde_json::from_slice(&report).unwrap();
+            assert_eq!(provenance["architecture"], arch);
+            let objects = provenance["objects"].as_array().unwrap();
+            assert_eq!(objects.len(), 3);
+            for item in objects {
+                let output = directory.join(item["output"].as_str().unwrap());
+                let bytes = fs::read(output).unwrap();
+                assert_eq!(item["output_sha256"], hash(&bytes));
+                assert_eq!(item["size"], bytes.len());
+                let archive = fs::read(item["archive"].as_str().unwrap()).unwrap();
+                assert_eq!(item["archive_sha256"], hash(&archive));
+            }
+            assert_eq!(
+                objects[0]["original_sha256"],
+                hash(&fs::read(directory.join("typeinfo-original.obj")).unwrap())
+            );
+            let error=extract(&["--arch".into(),arch.into(),"--libcmt".into(),format!(r"C:\Program Files (x86)\Microsoft Visual Studio\2019\BuildTools\VC\Tools\MSVC\14.29.30133\lib\{target}\libcmt.lib"),"--llvm-ar".into(),r"C:\Program Files (x86)\Embarcadero\Studio\37.0\bin64\llvm-ar.exe".into(),"--build-root".into(),directory.to_string_lossy().into_owned()]).unwrap_err();
+            assert!(error.contains("refusing to overwrite"));
+            assert_eq!(
+                fs::read(directory.join("typeinfo-provenance.json")).unwrap(),
+                report
+            );
+        }
+    }
+}

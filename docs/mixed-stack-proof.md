@@ -2,17 +2,15 @@
 
 The proof builds a statically linked Delphi executable with a Rust callback path,
 binds a PDB using map2pdb, and captures a live stack in the matching native CDB.
-It runs on Win32 and Win64 with either the Python or Rust preparation tools.
+It runs on Win32 and Win64 using the Rust build command.
 
-```powershell
-python tests/check_mixed_stack.py
+```console
+cargo build --locked --bins
+cargo test --lib bound_pdb_mixed_stacks_win32_and_win64 -- --ignored --nocapture
 ```
 
 The build automatically discovers and verifies the latest map2pdb release from our fork.
 `--map2pdb` is an optional explicit override for local tool development.
-Add `--tool Python` to check the interpreted tool path. The default uses the Rust
-tools. Python drives this test only; the Rust application build path does not
-require Python.
 
 The callback stack must contain, in order:
 
@@ -39,10 +37,10 @@ merged static unwind table. This proof covers native CDB function-name resolutio
 and mixed stack walking. Rust source lines, local variables and types, Delphi IDE
 integration, and third-party exception reporters are not established by it.
 
-The test writes results and source identities under
-`build-evidence/symbol-debugging`. Generated proof builds use `build/mixed-stack`.
+The test writes results under `build/mixed-stack` and removes generated binaries
+after each architecture passes.
 
-The downloader regression is `pwsh -NoProfile -File tests/test_map2pdb_download.ps1`.
+The downloader regressions run with `cargo test`.
 It checks latest-release discovery, adoption of a newer release without manual
 edits, cached/offline reuse, tamper recovery, missing or mismatched checksums,
 network failures, competing installers and explicit overrides.

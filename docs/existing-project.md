@@ -1,6 +1,6 @@
 # Add Rust to an existing Delphi application
 
-Build your application's `.dproj` with the kit's driver. `-Configuration`
+Build your application's `.dproj` with the kit's driver. `--configuration`
 selects one of your project configurations; omitting it uses the project's
 default. A `.dpr` with a sibling `.dproj` uses that project automatically.
 
@@ -30,23 +30,28 @@ application. That unit supplies its runtime initialization.
 
 ## Build your application
 
-From the kit checkout, with `my-project` beside it:
+Add its path to your Rust crate's `Cargo.toml`:
 
-```powershell
-pwsh -NoProfile -File .\build.ps1 -Arch win64 `
-  -CrateManifest ..\my-project\rust\Cargo.toml `
-  -DelphiProject ..\my-project\delphi\MyApp.dproj `
-  -EntrySymbol rust_add -Configuration Release -Run
+```toml
+[package.metadata.rust4delphi]
+delphi-project = "../delphi/MyApp.dproj"
+entry-symbol = "rust_add"
+configuration = "Release"
 ```
 
-Use the exported Rust function name for `-EntrySymbol` and your project's
-configuration name for `-Configuration`. Use `-Arch win32` for Win32. `-Run`
-runs the finished application from its output directory; omit it to build only.
+From the directory containing `my-project`:
 
-The finished EXE uses your project's output directory and name. On Win64 the
-kit merges Rust's unwind metadata and validates the image before the project's
-post-build command runs, so signing and deployment commands receive the finished
-executable. Win32 needs no exception-table merge.
+```console
+cargo rust4delphi build my-project/rust --arch win64 --run
+```
 
-Add `-DebugSymbols` for a bound PDB beside the EXE. The [allocator setup](use-your-crate.md#use-delphis-memory-manager-for-rust-allocations)
+Use your exported Rust function name for `entry-symbol`. Omit `configuration` to
+use the Delphi project's default. `--arch win32` builds Win32; omit `--run` to
+build only.
+
+The finished EXE uses your project's output directory and name. The kit completes
+and validates it before your post-build event runs, so signing and deployment
+commands receive the finished executable.
+
+Add `--debug-symbols` for a bound PDB beside the EXE. The [allocator setup](use-your-crate.md#use-delphis-memory-manager-for-rust-allocations)
 and [panic setup](panic-unwind.md) also apply to existing projects.

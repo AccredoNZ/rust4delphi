@@ -3,7 +3,7 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  rust-and-python:
+  rust:
     strategy:
       matrix:
         os: [windows-latest, ubuntu-latest]
@@ -17,5 +17,3 @@ jobs:
       - run: cargo clippy --all-targets --all-features --locked -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked
-      - run: python -m unittest discover -s tests -p 'test_*.py'
-      - run: python tests/check_rust_tool_parity.py target/debug/rust4delphi${{ runner.os == 'Windows' && '.exe' || '' }}

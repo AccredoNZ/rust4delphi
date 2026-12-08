@@ -1,7 +1,11 @@
 # Rust tools
 
-The primary compiled implementation lives in `src/`. The repository-root Cargo manifest packages it as the `rust4delphi` command together with the Delphi runtime and build scripts.
+`cargo install rust4delphi --locked` installs `rust4delphi` and `cargo-rust4delphi`,
+together with the Delphi runtime and allocator adapter.
 
-From the repository root, use `cargo build --release`. `cargo install rust4delphi --locked` installs the complete kit. The command also exposes the object-preparation and validation operations used by the build driver.
+Use `rust4delphi build` or `cargo rust4delphi build` to compile and statically link
+Rust into a Delphi application. Both commands use the same implementation.
+PowerShell and Python are not required.
 
-The [Python implementation](../python/) provides interpreted alternatives and independent comparison checks.
+From this checkout, `cargo build --release --bins` builds both commands.
+See the [tool reference](../../docs/tools.md) for object preparation and validation.

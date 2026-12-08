@@ -27,17 +27,17 @@ end.
 
 From the rust4delphi root:
 
-```powershell
-C:\Python314\python.exe tests\repro_delphi_symbols.py
+```console
+cargo build --locked --bins
+cargo test --lib delphi_symbol_limit_win32_and_win64 -- --ignored --nocapture
 ```
 
-The script uses only Python's standard library. Toolchain paths are constants at
-its start. It constructs COFF directly and invokes DCC32/DCC64 without compiler
+The Rust test constructs COFF directly and invokes DCC32/DCC64 without compiler
 configuration files. It does not load the kit or alter its naming code. Six actual
 Rust symbol spellings from the interoptopus zlib example are embedded, so no other
 checkout or Rust build is required.
 
-For just the name-length experiment, add `--phase length`. Build output goes to
+Build output goes to
 `build/symbol-repro`. A nonzero runner exit means a result differs from the observed
 boundary or an accepted executable fails its runtime check.
 
@@ -82,6 +82,6 @@ renaming shorter symbols.
 
 ## Evidence
 
-`tests/repro_delphi_symbols.py` writes input names, compiler commands and
-diagnostics, runtime results, object and toolchain hashes, LLVM inspections and
-an aggregate summary to `build-evidence/delphi-symbol-rejection`.
+`tests/proofs/symbols.rs` writes input names, compiler commands and
+diagnostics, runtime results, object and toolchain hashes, and
+an aggregate summary to `build/symbol-repro`.

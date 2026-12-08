@@ -2,11 +2,11 @@
 
 From the kit root:
 
-```powershell
-pwsh -NoProfile -File .\examples\shared-allocator\build.ps1 -Arch win64
+```console
+cargo rust4delphi build examples/shared-allocator --arch win64 --run
 ```
 
-Use `-Arch win32` for Win32. The Rust library allocates a `Vec`, sums its values,
+Use `--arch win32` for Win32. The Rust library allocates a `Vec`, sums its values,
 and releases it. The application prints:
 
 ```text
@@ -23,14 +23,12 @@ mod delphi_allocator {
 }
 ```
 
-The build enables `-DelphiAllocator`. Rust allocations then use Delphi's memory
+The project configures `delphi-allocator = true`. Rust allocations then use Delphi's memory
 manager. Rust retains ownership of its values and runs their destructors.
 The [Delphi caller](delphi/SharedAllocator.dpr) calls `RustSum` and displays the
 allocation/free counts. This example uses the default `panic=abort` setting.
 
-Add `-Tool Python` for the interpreted tools or `-DebugSymbols` for a bound PDB.
-`-Studio`, `-MsvcTools`, `-Python` and `-Cargo` override tool paths. Output is under
-`build/examples/shared-allocator/<arch>/`.
+Add `--debug-symbols` for a bound PDB. Output is under this crate's `target/rust4delphi/<arch>/` directory.
 
 See [allocator setup](../../docs/use-your-crate.md#use-delphis-memory-manager-for-rust-allocations)
 to apply this to your crate. [Caught panics](../panic-unwind/) are a separate option.

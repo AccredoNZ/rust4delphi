@@ -2,11 +2,11 @@
 
 Build and run from the kit root:
 
-```powershell
-pwsh -NoProfile -File .\examples\starter\build.ps1 -Arch win64
+```console
+cargo rust4delphi build examples/starter --arch win64 --run
 ```
 
-Use `-Arch win32` for a Win32 executable. Both print:
+Use `--arch win32` for a Win32 executable. Both print:
 
 ```text
 20 + 22 = 42
@@ -17,10 +17,7 @@ initializes the kit runtime, calls that function, and finalizes the runtime.
 The Rust library is statically linked into the EXE. Edit these two files to try
 your own function.
 
-The command uses the kit's root build driver and compiles its Rust tools
-automatically. Add `-Tool Python` for the interpreted tools, or `-DebugSymbols`
-for a bound PDB. `-Studio`, `-MsvcTools`, `-Python` and `-Cargo` override installed
-tool paths. Output is under `build/examples/starter/<arch>/`.
+Add `--debug-symbols` for a bound PDB. Output is under this crate's `target/rust4delphi/<arch>/` directory.
 
 See [linking your own crate](../../docs/use-your-crate.md) for the Cargo, Delphi
 and allocator setup. Separate examples show [shared allocation](../shared-allocator/)
