@@ -241,7 +241,8 @@ therefore does two steps:
 `DelphiRustInitializeTls` stops a program that lacks the second step. An
 executable that the IDE links has no second step, so build it with the kit. The
 Delphi `threadvar` block can use a maximum of 64 KiB. DLLs and packages are not
-tested.
+tested. The first step stops on a `.CRT$XL` section, because the kit does not
+call C TLS callbacks.
 
 Rust frees the values of a thread in FLS callbacks. Windows runs those of the
 main thread after Delphi stops its memory manager. `BindImports` therefore adds

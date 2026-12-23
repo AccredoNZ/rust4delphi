@@ -20,6 +20,12 @@ pub struct Symbol {
     pub auxiliary: usize,
 }
 
+/// BSS has no bytes in the file, so its raw data pointer has no meaning.
+/// `llvm-objcopy` writes one for i386.
+pub fn is_bss(header: &[u8; 40]) -> Result<bool, String> {
+    Ok(u32_at(header, 36)? & 0x80 != 0)
+}
+
 impl<'a> Coff<'a> {
     pub fn parse(data: &'a [u8]) -> Result<Self, String> {
         let machine = u16_at(data, 0)?;
@@ -51,9 +57,7 @@ impl<'a> Coff<'a> {
             object::section_name(&header[..8], strings)?;
             let size = u32_at(&header, 16)?;
             let pointer = u32_at(&header, 20)?;
-            let bss = u32_at(&header, 36)? & 0x80 != 0;
-            // BSS has no bytes in the file, so its pointer has no meaning.
-            // `llvm-objcopy` writes one for i386.
+            let bss = is_bss(&header)?;
             if bss && u16_at(&header, 32)? != 0 {
                 return Err("BSS has relocations".into());
             }

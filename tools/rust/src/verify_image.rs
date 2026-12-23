@@ -100,19 +100,33 @@ type Joined = (Vec<u8>, Vec<bool>, HashMap<usize, usize>);
 pub(super) struct Pe<'a> {
     pub data: &'a [u8],
     pub optional: usize,
+    /// The size of an address in the image.
+    pub pointer: usize,
     pub sections: Vec<PeSection>,
 }
 
 impl<'a> Pe<'a> {
+    /// Parses a PE32+ image.
     pub fn parse(data: &'a [u8]) -> Result<Self, String> {
+        let image = Self::parse_any(data)?;
+        if image.pointer != 8 {
+            return Err("expected PE32+ image".into());
+        }
+        Ok(image)
+    }
+
+    /// Parses a PE32 or PE32+ image.
+    pub fn parse_any(data: &'a [u8]) -> Result<Self, String> {
         let pe = u32_at(data, 60)?;
         if range(data, pe, 4)? != b"PE\0\0" {
             return Err("invalid PE signature".into());
         }
         let optional = pe + 24;
-        if u16_at(data, optional)? != 0x20b {
-            return Err("expected PE32+ image".into());
-        }
+        let pointer = match u16_at(data, optional)? {
+            0x10b => 4,
+            0x20b => 8,
+            _ => return Err("expected a PE image".into()),
+        };
         let count = u16_at(data, pe + 6)?;
         let headers = optional + u16_at(data, pe + 20)?;
         let mut sections = Vec::with_capacity(count);
@@ -133,6 +147,7 @@ impl<'a> Pe<'a> {
         Ok(Self {
             data,
             optional,
+            pointer,
             sections,
         })
     }
@@ -145,18 +160,21 @@ impl<'a> Pe<'a> {
     }
 
     pub fn raw_for_rva(&self, rva: usize) -> Result<usize, String> {
-        self.sections
-            .iter()
-            .find_map(|section| {
-                (section.rva <= rva && rva - section.rva < section.size)
-                    .then_some(section.raw + rva - section.rva)
-            })
+        raw_for_range(&self.sections, rva, 1)
             .ok_or_else(|| format!("RVA 0x{rva:x} is not backed by PE bytes"))
     }
 
     pub fn bytes(&self, section: &PeSection) -> Result<&[u8], String> {
         range(self.data, section.raw, section.size)
     }
+}
+
+/// The file offset of `length` bytes at `rva`, if one section holds them all.
+pub(super) fn raw_for_range(sections: &[PeSection], rva: usize, length: usize) -> Option<usize> {
+    sections.iter().find_map(|section| {
+        let at = rva.checked_sub(section.rva)?;
+        (at < section.size && length <= section.size - at).then_some(section.raw + at)
+    })
 }
 
 pub(super) fn mask(section: &CoffSection, minimum_seed: usize) -> Result<Vec<bool>, String> {

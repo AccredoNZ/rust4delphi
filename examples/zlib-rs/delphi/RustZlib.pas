@@ -563,6 +563,7 @@ begin
 end;
 
 initialization
+  DelphiRustInitializeStackCookie;
   BindImports;
   {$IFDEF WIN64}
   RustZlibUnwindRecords := (NativeUInt(RustUnwindEndAddress) - NativeUInt(RustUnwindStartAddress)) div 12;

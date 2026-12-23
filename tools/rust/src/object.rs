@@ -322,8 +322,9 @@ pub(super) fn write(
 ) -> Result<Vec<u8>, String> {
     let string_size = strings.len();
     write_u32(&mut strings, 0, string_size)?;
-    if sections.len() > 0x7fff {
-        return Err("prepared COFF object exceeds signed 16-bit section indices".into());
+    // Classic COFF keeps the section numbers above this for special values.
+    if sections.len() > 0xfeff {
+        return Err("prepared COFF object exceeds the COFF section limit".into());
     }
     let section_count = sections.len();
     let mut output = vec![0u8; 20 + 40 * section_count];

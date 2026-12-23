@@ -444,10 +444,12 @@ fn run() -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     let image = fs::read(&arguments[2]).map_err(|error| error.to_string())?;
     // An i686 image has no exception directory to merge.
-    let image = if expected == 0 {
+    let image = if verify_image::Pe::parse_any(&image)?.pointer == 8 {
+        finish(image, expected)?
+    } else if expected == 0 {
         image
     } else {
-        finish(image, expected)?
+        return Err("an i686 image has no exception records".into());
     };
     let result = tls::apply(image)?;
     fs::write(&arguments[3], result).map_err(|error| error.to_string())

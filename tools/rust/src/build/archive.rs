@@ -350,27 +350,37 @@ pub(super) fn prepare(
         &objects,
         &directory.join("resolved"),
     )?);
-    // The CRT's own handler checks the cookie of a C frame during unwind.
+    // The CRT's own handlers check the cookie of a C frame during unwind.
     if inputs.arch == Arch::Win64 {
-        let mut needed = false;
+        let reference = regex(r"(?m)\bU\s+(__GSHandlerCheck\w*)\r?$")?;
+        let mut handlers = BTreeSet::new();
         for object in &objects {
-            needed |= tools
-                .nm(&["--no-demangle", "-u"], object)?
-                .contains("__GSHandlerCheck");
+            let undefined = tools.nm(&["--no-demangle", "-u"], object)?;
+            handlers.extend(
+                reference
+                    .captures_iter(&undefined)
+                    .map(|found| found[1].to_owned()),
+            );
         }
-        if needed {
+        if !handlers.is_empty() {
+            // The other handlers call the plain one's common routine.
+            handlers.insert("__GSHandlerCheck".into());
             let libcmt = options
                 .msvc
                 .join("lib")
                 .join(inputs.arch.msvc())
                 .join("libcmt.lib");
             let symbols = tools.nm(&["--no-demangle", "--defined-only", "-A"], &libcmt)?;
-            // Member names are full paths, so they contain colons.
-            let member = regex(r"(?m)\.lib:(.+):\s+[0-9A-Fa-f]+\s+T\s+__GSHandlerCheck\r?$")?
-                .captures(&symbols)
-                .and_then(|found| found.get(1))
-                .ok_or("libcmt.lib has no __GSHandlerCheck")?;
-            objects.push(tools.extract(&libcmt, member.as_str(), &directory.join("gshandler"))?);
+            for handler in handlers {
+                // Member names are full paths, so they contain colons.
+                let pattern = format!(r"(?m)\.lib:(.+):\s+[0-9A-Fa-f]+\s+T\s+{handler}\r?$");
+                let member = regex(&pattern)?
+                    .captures(&symbols)
+                    .and_then(|found| found.get(1))
+                    .ok_or_else(|| format!("libcmt.lib has no {handler}"))?;
+                let extracted = directory.join(format!("gshandler{handler}"));
+                objects.push(tools.extract(&libcmt, member.as_str(), &extracted)?);
+            }
         }
     }
     if inputs.arch == Arch::Win32 {

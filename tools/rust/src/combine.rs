@@ -7,8 +7,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 const RELOCATION_OVERFLOW: usize = 0x01000000;
 const MAX_RELOCATIONS: usize = 0xffff;
-/// The section flag `IMAGE_SCN_CNT_UNINITIALIZED_DATA`.
-const UNINITIALIZED: usize = 0x80;
 /// The section flag `IMAGE_SCN_LNK_COMDAT`.
 const COMDAT: usize = 0x1000;
 /// The COMDAT selection `IMAGE_COMDAT_SELECT_ASSOCIATIVE`.
@@ -171,7 +169,7 @@ struct Commons {
 }
 
 /// The one-based numbers of the COMDAT `.text` sections of one object that only
-/// unwind and debug data refer to. No code can reach them.
+/// `.pdata` and debug sections refer to. No code can reach them.
 fn find_unreachable_sections(object: &Parsed) -> Result<HashSet<usize>, String> {
     let mut reachable = HashSet::new();
     for symbol in object.symbols.values() {
@@ -435,6 +433,9 @@ pub fn combine(inputs: Vec<Vec<u8>>) -> Result<Vec<u8>, String> {
             let source_name = symbol_name(&raw_name, &object.strings)?.to_vec();
             let mut value = u32_at(&obj_symbols, position + 8)?;
             let old_section = section_number(u16_at(&obj_symbols, position + 12)?);
+            if old_section > object.headers.len() as i32 {
+                return Err("COFF symbol references an invalid section".into());
+            }
             let mut section = old_section;
             let mut kind = u16_at(&obj_symbols, position + 14)?;
             let mut storage = obj_symbols[position + 16] as usize;
@@ -628,8 +629,7 @@ pub fn combine(inputs: Vec<Vec<u8>>) -> Result<Vec<u8>, String> {
             if unused {
                 write_u32(&mut header, 16, 0)?;
             }
-            // BSS has no bytes in the file, so its pointer has no meaning.
-            let raw = if unused || pointer == 0 || u32_at(&header, 36)? & UNINITIALIZED != 0 {
+            let raw = if unused || pointer == 0 || crate::coff::is_bss(&header)? {
                 Vec::new()
             } else {
                 range(&object.data, pointer, size)
