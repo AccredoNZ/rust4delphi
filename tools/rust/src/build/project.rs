@@ -208,6 +208,14 @@ pub(super) fn complete(inputs: &Inputs, application: &Path, replace: bool) -> Re
         } else {
             exe = merged;
         }
+    } else {
+        let unmerged = inputs.root.join("delphi-unmerged.exe");
+        copy(&exe, &unmerged)?;
+        inputs.tool(
+            "Apply thread-local template",
+            "exe",
+            &[path(&unmerged), path(&exe), "0".into()],
+        )?;
     }
     super::symbols::publish(inputs, &map, &exe)?;
     if inputs.map2pdb.is_some() && inputs.arch == Arch::Win64 {

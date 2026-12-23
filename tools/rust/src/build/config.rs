@@ -252,7 +252,6 @@ pub(super) fn load(arguments: &[String]) -> Result<Resolved, String> {
     let output = Command::new(&cargo)
         .current_dir(manifest.parent().ok_or("Manifest has no directory")?)
         .args([
-            "+1.97.0",
             "metadata",
             "--no-deps",
             "--format-version",

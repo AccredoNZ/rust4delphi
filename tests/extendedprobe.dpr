@@ -164,8 +164,7 @@ begin
 {$IFDEF CPUX64}
   Writeln('Static Rust unwind records=', (NativeUInt(RustUnwindEndAddress) - NativeUInt(RustUnwindStartAddress)) div 12);
 {$ENDIF}
-  EmutlsSlot := FlsAlloc(@ReleaseEmutls);
-  if EmutlsSlot = High(DWORD) then Halt(75);
+  DelphiRustInitializeTls;
   if (ParamCount <> 0) and (ParamStr(1) = '--panic') then
   begin
     Writeln('Invoking deliberate Rust panic');
@@ -219,11 +218,8 @@ begin
   end;
   CloseHandle(Gate);
   if RustTlsTick <> 9 then Halt(18);
-  if not FlsFree(EmutlsSlot) then Halt(19);
-  if (EmutlsAllocated < ThreadCount + 1) or (EmutlsAllocated <> EmutlsFreed) then Halt(20);
   Writeln('Delphi ', SizeOf(Pointer)*8, '-bit: 900 String/Vec cycles passed');
   Writeln('8 worker threads: TLS isolation and 64-byte alignment passed');
-  Writeln('Emulated TLS allocations=', EmutlsAllocated, ', freed=', EmutlsFreed);
 {$IFDEF DELPHI_RUST_ALLOCATOR}
   CheckAllocatorFailure;
   if RustAllocCount = 0 then Halt(22);

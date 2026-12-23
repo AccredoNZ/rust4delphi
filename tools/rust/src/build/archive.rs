@@ -8,6 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// The names that `runtime.inc` supplies, so no import or archive member does.
 pub(super) const RUNTIME: &[&str] = &[
     "memcpy",
     "memcmp",
@@ -18,7 +19,6 @@ pub(super) const RUNTIME: &[&str] = &[
     "_chkstk",
     "__aulldiv",
     "__aullrem",
-    "__emutls_get_address",
     "_fltused",
     "__fltused",
     "DelphiRustAlloc",
@@ -26,6 +26,11 @@ pub(super) const RUNTIME: &[&str] = &[
     "DelphiRustDealloc",
     "DelphiRustRealloc",
     "__CxxFrameHandler3",
+    // `/GS` support for C code.
+    "__security_cookie",
+    "__security_check_cookie",
+    "_tls_index",
+    "__tls_array",
 ];
 
 pub(super) fn empty() -> Prepared {
@@ -221,6 +226,10 @@ fn resolve(
     Ok(added)
 }
 fn win32_name(name: &str) -> String {
+    // i386 passes the cookie in ECX, so MSVC decorates the name as fastcall.
+    if name == "@__security_check_cookie@4" {
+        return "__security_check_cookie".into();
+    }
     if let Some(stem) = name.strip_prefix("__imp__")
         && let Some((api, count)) = stem.rsplit_once('@')
         && !count.is_empty()
@@ -238,8 +247,10 @@ fn win32_name(name: &str) -> String {
         "_memset",
         "_memmove",
         "_strlen",
-        "___emutls_get_address",
+        "_wcslen",
         "___CxxFrameHandler3",
+        "___security_cookie",
+        "__tls_index",
     ]
     .contains(&name)
     {
@@ -288,7 +299,12 @@ pub(super) fn prepare(
         &directory,
     )?;
     let mut objects = vec![main.clone()];
-    if inputs.unwind {
+    // A `panic=abort` crate can also reference the C++ `type_info` table.
+    if inputs.unwind
+        || tools
+            .nm(&["--no-demangle", "-u"], &main)?
+            .contains("??_7type_info@@6B@")
+    {
         let typeinfo = directory.join("typeinfo");
         mkdir(&typeinfo)?;
         for name in [
@@ -334,6 +350,29 @@ pub(super) fn prepare(
         &objects,
         &directory.join("resolved"),
     )?);
+    // The CRT's own handler checks the cookie of a C frame during unwind.
+    if inputs.arch == Arch::Win64 {
+        let mut needed = false;
+        for object in &objects {
+            needed |= tools
+                .nm(&["--no-demangle", "-u"], object)?
+                .contains("__GSHandlerCheck");
+        }
+        if needed {
+            let libcmt = options
+                .msvc
+                .join("lib")
+                .join(inputs.arch.msvc())
+                .join("libcmt.lib");
+            let symbols = tools.nm(&["--no-demangle", "--defined-only", "-A"], &libcmt)?;
+            // Member names are full paths, so they contain colons.
+            let member = regex(r"(?m)\.lib:(.+):\s+[0-9A-Fa-f]+\s+T\s+__GSHandlerCheck\r?$")?
+                .captures(&symbols)
+                .and_then(|found| found.get(1))
+                .ok_or("libcmt.lib has no __GSHandlerCheck")?;
+            objects.push(tools.extract(&libcmt, member.as_str(), &directory.join("gshandler"))?);
+        }
+    }
     if inputs.arch == Arch::Win32 {
         for (index, object) in objects.iter_mut().enumerate() {
             if inputs.unwind
@@ -393,29 +432,25 @@ pub(super) fn prepare(
         }
     }
     let combined = directory.join("rust-combined.obj");
-    if objects.len() > 1 {
-        let aliases = directory.join("combined-symbol-names.json");
-        inputs.tool(
-            "Combine Rust and static CRT objects",
-            "combine",
-            &[
-                vec!["--symbols".into(), path(&aliases)],
-                objects.iter().map(|p| path(p)).collect(),
-                vec![path(&combined)],
-            ]
-            .concat(),
-        )?;
-        let aliases: BTreeMap<String, String> = from_json(&aliases)?;
-        for (alias, original) in aliases {
-            let label = display
-                .get(&original)
-                .cloned()
-                .unwrap_or_else(|| original.clone());
-            originals.insert(alias.clone(), original);
-            display.insert(alias, label);
-        }
-    } else {
-        copy(&objects[0], &combined)?;
+    let aliases = directory.join("combined-symbol-names.json");
+    inputs.tool(
+        "Combine Rust and static CRT objects",
+        "combine",
+        &[
+            vec!["--symbols".into(), path(&aliases)],
+            objects.iter().map(|p| path(p)).collect(),
+            vec![path(&combined)],
+        ]
+        .concat(),
+    )?;
+    let aliases: BTreeMap<String, String> = from_json(&aliases)?;
+    for (alias, original) in aliases {
+        let label = display
+            .get(&original)
+            .cloned()
+            .unwrap_or_else(|| original.clone());
+        originals.insert(alias.clone(), original);
+        display.insert(alias, label);
     }
     let names = tools
         .nm(
@@ -465,10 +500,16 @@ pub(super) fn prepare(
                 .ok_or_else(|| format!("Missing display symbol {old}"))?,
         );
     }
+    let native = directory.join("rust-tls.obj");
+    inputs.tool(
+        "Prepare Rust thread-local values",
+        "tls",
+        &[path(&short), path(&native)],
+    )?;
     let linked = tools
         .nm(
             &["--no-demangle", "--no-sort", "--format=just-symbols", "-a"],
-            &short,
+            &native,
         )?
         .lines()
         .map(str::to_owned)
@@ -486,11 +527,11 @@ pub(super) fn prepare(
     }
     let symbol_names = directory.join("symbol-names.json");
     json(&symbol_names, &debug)?;
-    let defined = symbol_rows(&tools.nm(&["--defined-only"], &short)?)
+    let defined = symbol_rows(&tools.nm(&["--defined-only"], &native)?)
         .into_iter()
         .map(|(_, name)| name)
         .collect::<BTreeSet<_>>();
-    let undefined = symbol_rows(&tools.nm(&["-u"], &short)?)
+    let undefined = symbol_rows(&tools.nm(&["-u"], &native)?)
         .into_iter()
         .filter(|(kind, name)| *kind == 'U' && !defined.contains(name))
         .map(|(_, name)| name)
@@ -538,7 +579,7 @@ pub(super) fn prepare(
         let result = inputs.tool(
             "Prepare Win64 Rust exception metadata",
             "object",
-            &[path(&short), path(&final_object)],
+            &[path(&native), path(&final_object)],
         )?;
         let count = result
             .trim()
@@ -549,7 +590,7 @@ pub(super) fn prepare(
         }
         count
     } else {
-        copy(&short, &final_object)?;
+        copy(&native, &final_object)?;
         0
     };
     if !read(&direct_map)?.trim().is_empty() {
@@ -559,7 +600,7 @@ pub(super) fn prepare(
     }
     Ok(Prepared {
         main_object: main,
-        combined_object: short,
+        combined_object: native,
         final_object,
         undefined_symbols,
         direct_map,
@@ -577,7 +618,7 @@ mod tests {
     fn win32_normalization_preserves_rust_symbols() {
         for (raw, expected) in [
             ("__imp__GetModuleHandleW@4", "__imp_GetModuleHandleW"),
-            ("___emutls_get_address", "__emutls_get_address"),
+            ("__tls_index", "_tls_index"),
             ("_memcpy", "memcpy"),
             ("_rust_add", "_rust_add"),
             ("__imp_GetLastError", "__imp_GetLastError"),

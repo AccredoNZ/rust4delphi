@@ -567,10 +567,6 @@ initialization
   {$IFDEF WIN64}
   RustZlibUnwindRecords := (NativeUInt(RustUnwindEndAddress) - NativeUInt(RustUnwindStartAddress)) div 12;
   {$ENDIF}
-  EmutlsSlot := FlsAlloc(@ReleaseEmutls);
-  if EmutlsSlot = High(DWORD) then Halt(75);
-
-finalization
-  FlsFree(EmutlsSlot);
+  DelphiRustInitializeTls;
 
 end.

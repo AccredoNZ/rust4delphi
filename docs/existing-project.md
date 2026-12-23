@@ -49,6 +49,9 @@ Use your exported Rust function name for `entry-symbol`. Omit `configuration` to
 use the Delphi project's default. `--arch win32` builds Win32; omit `--run` to
 build only.
 
+Build with the kit, not the IDE. The kit has a step that follows the Delphi
+link, and `DelphiRustInitialize` stops a program without it.
+
 The finished EXE uses your project's output directory and name. The kit completes
 and validates it before your post-build event runs, so signing and deployment
 commands receive the finished executable.

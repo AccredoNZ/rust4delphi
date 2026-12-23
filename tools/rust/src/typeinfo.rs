@@ -126,7 +126,7 @@ pub fn extract(args: &[String]) -> Result<(), String> {
         return Err("usage: extract-typeinfo --arch win32|win64 --libcmt library --llvm-ar executable --build-root directory".into());
     }
     let value = |key: &str| -> Result<&str, String> {
-        let mut pairs = args.chunks_exact(2).filter(|pair| pair[0] == key);
+        let mut pairs = args.as_chunks::<2>().0.iter().filter(|pair| pair[0] == key);
         let pair = pairs.next().ok_or_else(|| format!("missing {key}"))?;
         if pairs.next().is_some() {
             return Err(format!("duplicate {key}"));

@@ -1,22 +1,5 @@
-type
-  PEmutlsControl = ^TEmutlsControl;
-  TEmutlsControl = record
-    Size: NativeUInt;
-    Alignment: NativeUInt;
-    Index: NativeUInt;
-    InitialValue: Pointer;
-  end;
-  PEmutlsNode = ^TEmutlsNode;
-  TEmutlsNode = record
-    Next: PEmutlsNode;
-    Control: PEmutlsControl;
-    Data: Pointer;
-  end;
-var
-  EmutlsSlot: DWORD;
-  EmutlsAllocated: Longint;
-  EmutlsFreed: Longint;
 {$IFDEF DELPHI_RUST_ALLOCATOR}
+var
   RustAllocCount: Longint;
   RustDeallocCount: Longint;
   RustReallocCount: Longint;
@@ -90,45 +73,38 @@ begin
 end;
 {$ENDIF}
 
-procedure ReleaseEmutls(Value: Pointer); stdcall;
+// The TLS index of the module. Rust and C code read it to find their
+// thread-local values.
 var
-  Node, Next: PEmutlsNode;
-begin
-  Node := Value;
-  while Node <> nil do
-  begin
-    Next := Node.Next;
-    HeapFree(GetProcessHeap, 0, Node);
-    InterlockedIncrement(EmutlsFreed);
-    Node := Next;
-  end;
-end;
+  _tls_index: Cardinal;
 
-function __emutls_get_address(Control: PEmutlsControl): Pointer; cdecl;
+// Delphi gives a module a TLS directory only if the module has a threadvar.
+threadvar
+  DelphiRustTlsAnchor: Byte;
+
+// The table that the kit adds to the Rust object. The step after linking sets
+// the integer that follows its 16-byte magic.
+procedure DelphiRustTlsTable; external name 'rust_tls_table';
+
+// Call this before any Rust code runs.
+procedure DelphiRustInitializeTls;
+const
+  Message: AnsiString = 'This executable is missing the rust4delphi step that ' +
+    'follows the Delphi link. Build it with rust4delphi.';
 var
-  Head, Node: PEmutlsNode;
-  Alignment, AllocationSize: NativeUInt;
+  Written: DWORD;
 begin
-  Head := FlsGetValue(EmutlsSlot);
-  Node := Head;
-  while Node <> nil do
+  if PCardinal(PByte(@DelphiRustTlsTable) + 16)^ = 0 then
   begin
-    if Node.Control = Control then Exit(Node.Data);
-    Node := Node.Next;
+{$IF Declared(Exception)}
+    raise Exception.Create(string(Message));
+{$ELSE}
+    WriteFile(GetStdHandle(STD_ERROR_HANDLE), PAnsiChar(Message)^, Length(Message), Written, nil);
+    ExitProcess(73);
+{$IFEND}
   end;
-  Alignment := Control.Alignment;
-  if (Alignment = 0) or ((Alignment and (Alignment - 1)) <> 0) then ExitProcess(71);
-  if Control.Size > High(NativeUInt) - SizeOf(TEmutlsNode) - Alignment then ExitProcess(72);
-  AllocationSize := SizeOf(TEmutlsNode) + Alignment - 1 + Control.Size;
-  Node := HeapAlloc(GetProcessHeap, HEAP_ZERO_MEMORY, AllocationSize);
-  if Node = nil then ExitProcess(73);
-  Node.Next := Head;
-  Node.Control := Control;
-  Node.Data := Pointer((NativeUInt(Node) + SizeOf(TEmutlsNode) + Alignment - 1) and not (Alignment - 1));
-  if Control.InitialValue <> nil then Move(Control.InitialValue^, Node.Data^, Control.Size);
-  if not FlsSetValue(EmutlsSlot, Node) then ExitProcess(74);
-  InterlockedIncrement(EmutlsAllocated);
-  Result := Node.Data;
+  DelphiRustTlsAnchor := 0;
+  _tls_index := SysInit.TlsIndex;
 end;
 
 function memcpy(Dest, Src: Pointer; Count: NativeUInt): Pointer; cdecl;
@@ -139,10 +115,48 @@ function memcmp(A, B: PByte; Count: NativeUInt): Integer; cdecl;
   external 'msvcrt.dll' name 'memcmp';
 function memmove(Dest, Src: Pointer; Count: NativeUInt): Pointer; cdecl;
   external 'msvcrt.dll' name 'memmove';
+function wcslen(S: PWideChar): NativeUInt; cdecl;
+  external 'msvcrt.dll' name 'wcslen';
 function strlen(S: PByte): NativeUInt; cdecl;
   external 'msvcrt.dll' name 'strlen';
 
 procedure __CxxFrameHandler3; external 'msvcrt.dll' name '__CxxFrameHandler3';
+
+// Stack cookie support for C code that MSVC compiles with /GS. The MSVC CRT
+// normally supplies these names. Each startup calls DelphiRustInitializeStackCookie
+// before any C code runs.
+var
+  __security_cookie: NativeUInt = {$IFDEF CPUX64}$00002B992DDFA232{$ELSE}$BB40E64E{$ENDIF};
+
+procedure DelphiRustInitializeStackCookie;
+var
+  Counter: Int64;
+begin
+  QueryPerformanceCounter(Counter);
+  __security_cookie := __security_cookie xor NativeUInt(Counter) xor GetCurrentThreadId
+    {$IFDEF CPUX64} xor (NativeUInt(Counter) shl 32) {$ENDIF};
+  {$IFDEF CPUX64}
+  // The top 16 bits stay zero, as in the MSVC CRT.
+  __security_cookie := __security_cookie and $0000FFFFFFFFFFFF;
+  {$ENDIF}
+end;
+
+// MSVC passes the frame's cookie in RCX (x64) or ECX (x86) and expects every
+// register to be unchanged.
+procedure __security_check_cookie;
+asm
+  {$IFDEF CPUX64}
+  .NOFRAME
+  CMP RCX, [REL __security_cookie]
+  {$ELSE}
+  CMP ECX, [__security_cookie]
+  {$ENDIF}
+  JNE @@Fail
+  RET
+@@Fail:
+  MOV ECX, 2 // FAST_FAIL_STACK_COOKIE_CHECK_FAILURE
+  INT $29
+end;
 {$IFDEF CPUX64}
 var
   _fltused: Integer = $9875;

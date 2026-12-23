@@ -140,7 +140,7 @@ impl Suite {
 }
 
 #[test]
-#[ignore = "Requires RAD Studio 37, MSVC Build Tools and the Rust 1.97 Windows targets"]
+#[ignore = "Requires RAD Studio 37, MSVC Build Tools and Rust 1.99.1 or later with the Windows targets"]
 fn win32_and_win64_builds_without_powershell() {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let root = repo.join("build/native-build");
@@ -294,7 +294,7 @@ fn win32_and_win64_builds_without_powershell() {
                 assert_eq!(result.status.code(), Some(1));
                 assert!(
                     String::from_utf8_lossy(&result.stderr)
-                        .contains("Rust unwind metadata is not linked")
+                        .contains("missing the rust4delphi step")
                 );
             }
         }
@@ -346,6 +346,56 @@ fn win32_and_win64_builds_without_powershell() {
                 .unwrap()
                 .contains("Project post-build event passed")
         );
+
+        let fixture_c = repo.join("tests/fixtures/c-code");
+        let generated = suite.build(
+            "c-code",
+            arch,
+            &fixture_c.join("Cargo.toml"),
+            &fixture_c.join("delphi/CCode.dpr"),
+            "c_code_sum",
+            &["--panic-unwind"],
+        );
+        let application = fs::read_to_string(generated.join("results/application.log")).unwrap();
+        for expected in [
+            "Delphi caught an exception from C",
+            "C sum: 1056",
+            "Thread-local destructors: 8 of 8",
+            "Thread-local counts: 9 of 9 threads",
+            "Main thread destructors at exit: 1",
+        ] {
+            assert!(application.contains(expected), "{arch}: {application}");
+        }
+        let output = json(&generated.join("results/application-output.json"));
+        // The executable that Delphi links, without the step that follows.
+        let unmerged = Command::new(generated.join(if arch == "win64" {
+            "CCode.exe"
+        } else {
+            "delphi-unmerged.exe"
+        }))
+        .output()
+        .unwrap();
+        let text = String::from_utf8_lossy(&unmerged.stderr);
+        assert!(
+            !unmerged.status.success() && text.contains("missing the rust4delphi step"),
+            "{arch}: {unmerged:?}"
+        );
+        // Only x64 checks the cookie of a C frame while an exception unwinds it.
+        let mut smashes = vec!["--overflow"];
+        if arch == "win64" {
+            smashes.push("--raise-overflow");
+        }
+        for smash in smashes {
+            let overflow = Command::new(output["Application"].as_str().unwrap())
+                .arg(smash)
+                .output()
+                .unwrap();
+            assert_eq!(
+                overflow.status.code(),
+                Some(0xC000_0409_u32 as i32),
+                "{arch} {smash}: a smashed stack cookie must stop the process: {overflow:?}"
+            );
+        }
 
         let native = root.join("archive-dependencies").join(arch).join("native");
         fs::create_dir_all(&native).unwrap();

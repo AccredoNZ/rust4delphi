@@ -1,0 +1,13 @@
+[package]
+name = "c_code"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[build-dependencies]
+cc = "1"
+
+[workspace]

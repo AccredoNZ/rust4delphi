@@ -7,6 +7,7 @@ mod combine;
 mod kit;
 mod linked;
 mod object;
+mod tls;
 mod typeinfo;
 mod verify_image;
 mod xdata;
@@ -233,7 +234,7 @@ fn run() -> Result<(), String> {
         .is_some_and(|arg| arg == "--help" || arg == "-h")
     {
         println!(
-            "rust4delphi\n  build [project-directory|Cargo.toml] --arch win32|win64 [--run]\n  kit-path\n  --version\n\nBuild options: rust4delphi build -?\nObject and validation commands:\n  combine [--symbols report.json] inputs... output.obj\n  object input.obj output.obj\n  exe input.exe output.exe record-count\n  extract-typeinfo --arch win32|win64 --libcmt library --llvm-ar executable --build-root directory\n  merge-xdata input.obj output.obj\n  validate-xdata [--corrupt-demo] original.obj merged.obj\n  validate-bindings undefined.txt bindings.inc\n  validate-rdata [--corrupt-demo] object.obj image.exe host.map\n  validate-metadata [--corrupt-demo] object.obj image.exe host.map mapped.exe [direct-map declarations.inc]\n  validate-unwind-rdata [--corrupt-demo] object.obj image.exe host.map\n  validate-unwind [--corrupt-demo] [--require-data-relocation] object.obj image.exe host.map mapped.exe"
+            "rust4delphi\n  build [project-directory|Cargo.toml] --arch win32|win64 [--run]\n  kit-path\n  --version\n\nBuild options: rust4delphi build -?\nObject and validation commands:\n  combine [--symbols report.json] inputs... output.obj\n  tls input.obj output.obj\n  object input.obj output.obj\n  exe input.exe output.exe record-count\n  extract-typeinfo --arch win32|win64 --libcmt library --llvm-ar executable --build-root directory\n  merge-xdata input.obj output.obj\n  validate-xdata [--corrupt-demo] original.obj merged.obj\n  validate-bindings undefined.txt bindings.inc\n  validate-rdata [--corrupt-demo] object.obj image.exe host.map\n  validate-metadata [--corrupt-demo] object.obj image.exe host.map mapped.exe [direct-map declarations.inc]\n  validate-unwind-rdata [--corrupt-demo] object.obj image.exe host.map\n  validate-unwind [--corrupt-demo] [--require-data-relocation] object.obj image.exe host.map mapped.exe"
         );
         return Ok(());
     }
@@ -400,6 +401,11 @@ fn run() -> Result<(), String> {
         println!("{records}");
         return Ok(());
     }
+    if arguments.len() == 4 && arguments[1] == "tls" {
+        let data = fs::read(&arguments[2]).map_err(|error| error.to_string())?;
+        let result = tls::prepare(&data)?;
+        return fs::write(&arguments[3], result).map_err(|error| error.to_string());
+    }
     if arguments.len() >= 4 && arguments[1] == "combine" {
         let report = arguments.get(2).is_some_and(|s| s == "--symbols");
         let start = if report { 4 } else { 2 };
@@ -431,13 +437,19 @@ fn run() -> Result<(), String> {
         return Ok(());
     }
     if arguments.len() != 5 || arguments[1] != "exe" {
-        return Err("usage: rust4delphi combine main.obj extra.obj... output.obj | object input.obj output.obj | exe input.exe output.exe record-count | validate-bindings undefined.txt bindings.inc | validate-rdata [--corrupt-demo] object.obj image.exe host.map | validate-metadata [--corrupt-demo] object.obj image.exe host.map mapped.exe [direct-map declarations.inc]".into());
+        return Err("usage: rust4delphi combine main.obj extra.obj... output.obj | tls input.obj output.obj | object input.obj output.obj | exe input.exe output.exe record-count | validate-bindings undefined.txt bindings.inc | validate-rdata [--corrupt-demo] object.obj image.exe host.map | validate-metadata [--corrupt-demo] object.obj image.exe host.map mapped.exe [direct-map declarations.inc]".into());
     }
     let expected = arguments[4]
         .parse::<usize>()
         .map_err(|error| error.to_string())?;
     let image = fs::read(&arguments[2]).map_err(|error| error.to_string())?;
-    let result = finish(image, expected)?;
+    // An i686 image has no exception directory to merge.
+    let image = if expected == 0 {
+        image
+    } else {
+        finish(image, expected)?
+    };
+    let result = tls::apply(image)?;
     fs::write(&arguments[3], result).map_err(|error| error.to_string())
 }
 

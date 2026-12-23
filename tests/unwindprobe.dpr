@@ -226,8 +226,7 @@ begin
 {$ENDIF}
   SetErrorMode(SEM_FAILCRITICALERRORS or SEM_NOGPFAULTERRORBOX);
   BindImports;
-  EmutlsSlot := FlsAlloc(@ReleaseEmutls);
-  if EmutlsSlot = High(DWORD) then Fail('FlsAlloc failed', 75);
+  DelphiRustInitializeTls;
 {$IFDEF CPUX64}
   Writeln('Static Rust unwind records=', (NativeUInt(RustUnwindEndAddress) - NativeUInt(RustUnwindStartAddress)) div 12);
 {$ENDIF}

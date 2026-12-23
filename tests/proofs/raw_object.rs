@@ -146,6 +146,16 @@ pub(super) fn prepare(variant: &mut Variant, archive_file: &Path) {
             );
         }
     }
+    let native = root.join("rust-tls.obj");
+    variant
+        .inputs
+        .tool(
+            "Prepare proof thread-local values",
+            "tls",
+            &[process::path(&input), process::path(&native)],
+        )
+        .unwrap();
+    let input = native.clone();
     let object = root.join("rust.obj");
     if variant.inputs.arch == Arch::Win32 {
         let text = llvm(
@@ -170,7 +180,8 @@ pub(super) fn prepare(variant: &mut Variant, archive_file: &Path) {
                 "_memset",
                 "_memmove",
                 "_strlen",
-                "___emutls_get_address",
+                "_wcslen",
+                "__tls_index",
                 "___CxxFrameHandler3",
                 "_DelphiRustAlloc",
                 "_DelphiRustAllocZeroed",
@@ -255,7 +266,7 @@ pub(super) fn prepare(variant: &mut Variant, archive_file: &Path) {
             .tool(
                 "Prepare Win64 proof metadata",
                 "object",
-                &[process::path(&original), process::path(&object)],
+                &[process::path(&input), process::path(&object)],
             )
             .unwrap();
         variant.inputs.prepared.derived_pdata = count.trim().parse().unwrap();
@@ -263,7 +274,7 @@ pub(super) fn prepare(variant: &mut Variant, archive_file: &Path) {
     }
     variant.inputs.prepared.main_object = original.clone();
     variant.inputs.prepared.combined_object = if variant.inputs.arch == Arch::Win64 {
-        original
+        native
     } else {
         object.clone()
     };

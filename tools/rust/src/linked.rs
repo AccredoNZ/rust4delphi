@@ -147,6 +147,8 @@ pub(super) fn validate_metadata(
     direct_map: Option<&str>,
     declarations: Option<&str>,
 ) -> Result<MetadataSites, String> {
+    // The anchor is what Delphi linked, so it gets the same thread-local step.
+    let mapped = &super::tls::apply(mapped.to_vec())?;
     validate_metadata_mode(object, image, map, mapped, direct_map, declarations, None)
 }
 
@@ -157,6 +159,8 @@ pub(super) fn validate_unwind(
     mapped: &[u8],
     require_data: bool,
 ) -> Result<MetadataSites, String> {
+    // The anchor is what Delphi linked, so it gets the same thread-local step.
+    let mapped = &super::tls::apply(mapped.to_vec())?;
     validate_metadata_mode(object, image, map, mapped, None, None, Some(require_data))
 }
 
@@ -188,7 +192,6 @@ fn validate_metadata_mode(
     }
     let map_index = verify_image::map_index(map, text.rva, true);
     let mut required_code = HashSet::new();
-    let mut requires_data = false;
     for section in &coff.sections {
         if section.name != b".pdata" && section.name != b".xdata" {
             continue;
@@ -200,13 +203,13 @@ fn validate_metadata_mode(
                 if target.name.starts_with(b".text") {
                     required_code.insert(symbol.section as usize);
                 }
-                if target.name == b".data" {
-                    requires_data = true;
-                }
             }
         }
     }
     let mut bases = HashMap::new();
+    // Sections that bytes and map names cannot tell apart, such as copies of a
+    // C `static inline` function.
+    let mut ambiguous = HashMap::new();
     let anchor_bytes = anchor.bytes(anchor_text)?;
     for number in &required_code {
         let section = coff.section(*number)?;
@@ -240,24 +243,24 @@ fn validate_metadata_mode(
                     .filter(|address| mapped_addresses.contains(address))
                     .collect()
             };
+            let candidates = resolved.iter().copied().collect::<HashSet<_>>();
+            if candidates.len() > 1 {
+                ambiguous.insert(*number, candidates);
+                continue;
+            }
             unique(resolved, &format!("code section {number}"))?
         };
         bases.insert(*number, base);
     }
+    anchor_ambiguous_sections(&coff, &pe, &anchor, &ambiguous, &mut bases)?;
     let (xdata, xmask, xoffsets) = verify_image::joined(&coff, b".xdata", 4)?;
     let xbase = unique(section_hits(&pe, &xdata, &xmask, None, 4)?, ".xdata")?;
     for (section, offset) in xoffsets {
         bases.insert(section, xbase + offset);
     }
-    if unwind.is_some() {
-        bases.extend(unwind_data_bases(&coff, &pe, map, unwind == Some(true))?);
-    } else if requires_data {
-        let (data, mask, offsets) = verify_image::joined(&coff, b".data", 4)?;
-        let base = unique(section_hits(&pe, &data, &mask, Some(b".data"), 4)?, ".data")?;
-        for (section, offset) in offsets {
-            bases.insert(section, base + offset);
-        }
-    }
+    // `dcc` does not keep `.data` contributions together, so each referenced
+    // section has its own anchor.
+    bases.extend(unwind_data_bases(&coff, &pe, map, unwind == Some(true))?);
     let source = coff
         .sections
         .iter()
@@ -446,6 +449,79 @@ fn validate_metadata_mode(
         xdata: pe.raw_for_rva(xbase + first_fixed)?,
         data: data_site,
     })
+}
+
+/// Takes the address of each ambiguous section from the calls that target it.
+///
+/// A call from a section with a known address names one copy exactly.
+fn anchor_ambiguous_sections(
+    coff: &Coff,
+    pe: &Pe,
+    anchor: &Pe,
+    ambiguous: &HashMap<usize, HashSet<usize>>,
+    bases: &mut HashMap<usize, usize>,
+) -> Result<(), String> {
+    let text = anchor.section(b".text")?;
+    let text_bytes = anchor.bytes(text)?;
+    let mut progress = true;
+    while progress {
+        progress = false;
+        for (index, section) in coff.sections.iter().enumerate() {
+            if !section.name.starts_with(b".text") {
+                continue;
+            }
+            let mut calls = Vec::new();
+            for relocation in &section.relocations {
+                let symbol = coff.symbol(relocation.symbol)?;
+                let target = usize::try_from(symbol.section).unwrap_or(0);
+                if matches!(relocation.kind, 4..=9) && ambiguous.contains_key(&target) {
+                    calls.push((relocation, target, symbol.value));
+                }
+            }
+            if calls.is_empty() {
+                continue;
+            }
+            let caller = match bases.get(&(index + 1)) {
+                Some(&base) => base,
+                None => {
+                    let mask = verify_image::mask(section, 0)?;
+                    let hits = verify_image::matches(text_bytes, &section.raw, &mask, 4)?;
+                    let [hit] = hits[..] else { continue };
+                    text.rva + hit
+                }
+            };
+            for (relocation, target, value) in calls {
+                let site = caller + relocation.offset;
+                let next = site + 4 + (relocation.kind - 4);
+                let displacement = i32_at(pe.data, pe.raw_for_rva(site)?)?;
+                let addend = i32_at(&section.raw, relocation.offset)?;
+                let address = next as i64 + i64::from(displacement) - i64::from(addend);
+                let base = usize::try_from(address - value as i64)
+                    .ok()
+                    .filter(|base| ambiguous[&target].contains(base))
+                    .ok_or_else(|| {
+                        format!("code section {target}: a call does not reach a copy of it")
+                    })?;
+                match bases.insert(target, base) {
+                    Some(prior) if prior != base => {
+                        return Err(format!("code section {target}: calls reach two copies"));
+                    }
+                    Some(_) => {}
+                    None => progress = true,
+                }
+            }
+        }
+    }
+    match ambiguous
+        .iter()
+        .find(|(number, _)| !bases.contains_key(number))
+    {
+        Some((number, candidates)) => Err(format!(
+            "code section {number}: expected one anchor, got {}",
+            candidates.len()
+        )),
+        None => Ok(()),
+    }
 }
 
 fn unwind_data_bases(

@@ -6,8 +6,9 @@ operations automatically. Use `rust4delphi --help` for individual command argume
 | Operation | Command |
 | --- | --- |
 | Combine COFF objects | `rust4delphi combine` |
+| Prepare thread-local values for the Delphi link | `rust4delphi tls` |
 | Prepare Win64 unwind metadata | `rust4delphi object` |
-| Merge the Win64 exception directory | `rust4delphi exe` |
+| Merge the Win64 exception directory and complete TLS | `rust4delphi exe` |
 | Extract CRT type-info support | `rust4delphi extract-typeinfo` |
 | Merge Win32 xdata | `rust4delphi merge-xdata` |
 | Validate Win32 xdata | `rust4delphi validate-xdata` |
@@ -20,6 +21,13 @@ operations automatically. Use `rust4delphi --help` for individual command argume
 `combine --symbols report.json` records original names and linker aliases. Only
 names exceeding Delphi's 255-byte limit receive aliases. LLVM supplies the
 standard-demangled display names used in MAP and PDB files.
+
+`combine` also repairs what `dcc32` and `dcc64` cannot link:
+
+- `dcc` takes the last symbol table entry for a name. `combine` renames an
+  undefined entry that follows the definition.
+- `dcc` gives a C common symbol no storage. `combine` adds a `.bss` section.
+- `dcc` keeps the `.pdata` of every COMDAT copy. `combine` keeps the last one.
 
 Metadata validators support `--corrupt-demo`. `--require-data-relocation` requires
 a writable-data reference in a panic-unwind fixture. Validation checks COFF

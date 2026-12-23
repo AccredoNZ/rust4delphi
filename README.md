@@ -28,7 +28,7 @@ cargo rust4delphi build --arch win64 --run
 
 Use `--arch win32` for Win32. `rust4delphi build` accepts the same arguments.
 The kit is installed with the commands; no kit checkout, PowerShell or Python is
-required. Builds require Rust 1.97 with the selected Windows target, Delphi and
+required. Builds require Rust 1.99.1 or later with the selected Windows target, Delphi and
 MSVC Build Tools. See [project configuration](docs/project-configuration.md) for
 settings and overrides.
 

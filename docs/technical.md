@@ -37,8 +37,11 @@ See the [Rust compiler's symbol documentation](https://doc.rust-lang.org/rustc/s
 ## Proof driver
 
 The Rust proof runners check both architectures across abort/unwind modes,
-system/Delphi allocators and Win32 frame-pointer settings. Rust 1.97.0 is pinned
-in `rust-toolchain.toml`. Run from the repository root:
+system/Delphi allocators and Win32 frame-pointer settings. The kit uses the Rust
+toolchain that the crate selects, and needs 1.99.1 or later. Set
+`RUSTUP_TOOLCHAIN` to test another version. An earlier standard library needs
+`_tls_used`, so a crate with thread-local destructors does not link. The kit does
+not check the version. Run from the repository root:
 
 ```console
 cargo build --locked --bins
@@ -208,13 +211,50 @@ unmerged-image control must fail the unwind-entry assertion that passes in the
 finished application. Separate allocator and panic examples and their combined
 project case check both independent and combined configuration.
 
+## C code in Rust crates
+
+`runtime.inc` supplies `__security_cookie` and `__security_check_cookie`, so
+MSVC can compile C code with `/GS`. Every startup calls
+`DelphiRustInitializeStackCookie` before C code runs. On x64 the build links
+`__GSHandlerCheck` from `libcmt.lib`, which checks the cookie while an exception
+unwinds a C frame.
+
+Copies of a C `static inline` function have identical bytes and map names. The
+Win64 validator takes the address of each copy from a call instruction that
+targets it, and rejects a copy that no anchored call reaches.
+
+The `c-code` fixture in `tests/fixtures/` covers a common symbol, an inline
+function that two objects define, a stack buffer overflow and Rust thread-local
+destructors.
+
+## Thread-local storage
+
+Rust and C thread-local values use native Windows TLS. `dcc` rejects `.tls`
+sections and counts a `SECREL` relocation from the start of `.text`. The kit
+therefore does two steps:
+
+1. Before the Delphi link, it moves the thread-local values to a data section
+   and adds a table of the fields that refer to them.
+2. After the Delphi link, on Win32 and Win64, it makes that section the TLS
+   template of the executable and writes the fields.
+
+`DelphiRustInitializeTls` stops a program that lacks the second step. An
+executable that the IDE links has no second step, so build it with the kit. The
+Delphi `threadvar` block can use a maximum of 64 KiB. DLLs and packages are not
+tested.
+
+Rust frees the values of a thread in FLS callbacks. Windows runs those of the
+main thread after Delphi stops its memory manager. `BindImports` therefore adds
+an `ExitProc` that runs them first. Delphi finalization sections run later, and
+must not call Rust code that uses a thread-local value.
+
 ## Staticlib output selection
 
 The application driver uses `cargo rustc --crate-type staticlib` so a crate that
 also emits an `rlib` for a Rust caller or binding generator still gets a
 staticlib-only application build. With Rust 1.97, mixed output can leave separate native dependency objects that
-reference native Windows TLS. Staticlib-only output applies
-the selected fat LTO settings and produces the emulated-TLS application object.
+the application object does not include. Staticlib-only output applies
+the selected fat LTO settings and produces one application object.
 The allocation and native-archive regression fixture emits both crate types to
 cover this case.
 

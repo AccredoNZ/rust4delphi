@@ -52,8 +52,10 @@ impl<'a> Coff<'a> {
             let size = u32_at(&header, 16)?;
             let pointer = u32_at(&header, 20)?;
             let bss = u32_at(&header, 36)? & 0x80 != 0;
-            if bss && (pointer != 0 || u16_at(&header, 32)? != 0) {
-                return Err("BSS has raw bytes or relocations".into());
+            // BSS has no bytes in the file, so its pointer has no meaning.
+            // `llvm-objcopy` writes one for i386.
+            if bss && u16_at(&header, 32)? != 0 {
+                return Err("BSS has relocations".into());
             }
             if !bss
                 && size > 0
@@ -75,7 +77,7 @@ impl<'a> Coff<'a> {
             }
             sections.push(object::Section {
                 header,
-                raw: if pointer == 0 {
+                raw: if bss || pointer == 0 {
                     Vec::new()
                 } else {
                     range(data, pointer, size)?.to_vec()

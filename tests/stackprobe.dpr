@@ -39,8 +39,7 @@ begin
 {$ENDIF}
   SetErrorMode(SEM_FAILCRITICALERRORS or SEM_NOGPFAULTERRORBOX);
   BindImports;
-  EmutlsSlot := FlsAlloc(@ReleaseEmutls);
-  if EmutlsSlot = High(DWORD) then Halt(75);
+  DelphiRustInitializeTls;
   if (ParamCount = 1) and (ParamStr(1) = '--panic') then
   begin
     Writeln('Invoking deliberate Rust panic');
@@ -55,5 +54,4 @@ begin
   Writeln('rust_stack_end_marker=RVA 0x', IntToHex(NativeUInt(@RustStackEndMarker) - ModuleBase, 8));
   if RustStackEndMarker <> 0 then Halt(78);
   if RustStackOuter(@CaptureFromRust) < 3 then Halt(77);
-  if not FlsFree(EmutlsSlot) then Halt(76);
 end.

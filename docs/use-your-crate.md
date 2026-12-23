@@ -4,7 +4,7 @@ This example builds a Rust function into a Win32 or Win64 Delphi EXE. The export
 
 For a complete project you can run immediately, see the [starter example](../examples/starter/).
 
-Install Rust 1.97.0 with the target you need, Delphi and MSVC Build Tools. Win32 uses `i686-pc-windows-msvc`; Win64 uses `x86_64-pc-windows-msvc`. Install the kit with `cargo install rust4delphi --locked`.
+Install Rust 1.99.1 or later with the target you need, Delphi and MSVC Build Tools. Win32 uses `i686-pc-windows-msvc`; Win64 uses `x86_64-pc-windows-msvc`. Install the kit with `cargo install rust4delphi --locked`.
 
 Create these files in your project:
 

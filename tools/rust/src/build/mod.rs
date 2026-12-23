@@ -178,7 +178,7 @@ pub(crate) fn run(arguments: &[String], kit: PathBuf) -> Result<(), String> {
         None => library_name(&cargo_text, &options.manifest)?,
     };
     let mut environment = BTreeMap::<OsString, OsString>::new();
-    let mut flags = "-C target-feature=+crt-static -Z tls-model=emulated".to_owned();
+    let mut flags = "-C target-feature=+crt-static".to_owned();
     if options.arch == Arch::Win32 {
         flags.push_str(" -C force-frame-pointers=yes");
     }
@@ -186,8 +186,7 @@ pub(crate) fn run(arguments: &[String], kit: PathBuf) -> Result<(), String> {
         flags.push_str(" --cfg delphi_allocator");
     }
     for (key, value) in [
-        ("RUSTC_BOOTSTRAP", "1"),
-        ("RUSTFLAGS", &flags),
+        ("RUSTFLAGS", flags.as_str()),
         (
             "CARGO_PROFILE_RELEASE_PANIC",
             if options.unwind { "unwind" } else { "abort" },
@@ -204,7 +203,6 @@ pub(crate) fn run(arguments: &[String], kit: PathBuf) -> Result<(), String> {
         "Build Rust crate",
         &options.cargo,
         &[
-            "+1.97.0".into(),
             "rustc".into(),
             "--crate-type".into(),
             "staticlib".into(),

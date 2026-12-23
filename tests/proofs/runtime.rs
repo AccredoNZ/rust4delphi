@@ -81,7 +81,6 @@ impl Variant {
         let root = self.inputs.root.clone();
         let archive_file = root.join("rust.lib");
         let mut args: Vec<String> = [
-            "+1.97.0",
             if self.inputs.unwind {
                 "unwind.rs"
             } else {
@@ -103,8 +102,6 @@ impl Variant {
             "lto=fat",
             "-C",
             "codegen-units=1",
-            "-Z",
-            "tls-model=emulated",
             "--print",
             "native-static-libs",
             "-o",
@@ -135,7 +132,7 @@ impl Variant {
         if self.allocator {
             args.extend(["--cfg".into(), "delphi_allocator".into()]);
         }
-        let environment = BTreeMap::from([("RUSTC_BOOTSTRAP".into(), "1".into())]);
+        let environment = BTreeMap::new();
         self.inputs
             .runner
             .run_env(
@@ -248,6 +245,15 @@ impl Variant {
                 .unwrap();
             merged
         } else {
+            let unmerged = self.inputs.root.join(format!("{host}-unmerged.exe"));
+            fs::copy(&exe, &unmerged).unwrap();
+            self.inputs
+                .tool(
+                    "Apply proof thread-local template",
+                    "exe",
+                    &[process::path(&unmerged), process::path(&exe), "0".into()],
+                )
+                .unwrap();
             exe.clone()
         };
         if self.inputs.arch == Arch::Win64 && self.inputs.unwind {
@@ -427,7 +433,6 @@ impl Variant {
                     }
                 ),
                 "8 worker threads: TLS isolation and 64-byte alignment passed",
-                "Emulated TLS allocations=9, freed=9",
                 "Float probe passed: scale=3 half=4.5 measure=12.5,37",
             ],
         );

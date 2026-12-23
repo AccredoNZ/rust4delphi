@@ -39,7 +39,7 @@ cargo test --lib extraction_provenance_and_overwrite_rejection -- --ignored --no
 cargo test --test installed_package -- --ignored --nocapture
 ```
 
-These commands require RAD Studio 37, MSVC 2019 and Rust 1.97 Windows targets.
+These commands require RAD Studio 37, MSVC 2019 and Rust 1.99.1 or later with the Windows targets.
 The debugger checks additionally require the Windows SDK's x86/x64 CDB.
 The linked-image and extraction controls use the preceding native-build outputs.
 The isolated export fixture is launched by its ordinary unit test.

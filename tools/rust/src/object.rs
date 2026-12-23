@@ -309,6 +309,17 @@ pub fn prepare(data: &[u8]) -> Result<(Vec<u8>, usize), String> {
         row[16] = 2;
         symbols.extend_from_slice(&row);
     }
+    let output = write(data, sections, symbols, strings)?;
+    Ok((output, records))
+}
+
+/// Writes a COFF object with the machine, time stamp and flags of `source`.
+pub(super) fn write(
+    source: &[u8],
+    sections: Vec<Section>,
+    symbols: Vec<u8>,
+    mut strings: Vec<u8>,
+) -> Result<Vec<u8>, String> {
     let string_size = strings.len();
     write_u32(&mut strings, 0, string_size)?;
     if sections.len() > 0x7fff {
@@ -390,12 +401,12 @@ pub fn prepare(data: &[u8]) -> Result<(Vec<u8>, usize), String> {
     let new_symbol_pointer = output.len();
     output.extend_from_slice(&symbols);
     output.extend_from_slice(&strings);
-    write_u16(&mut output, 0, machine)?;
+    write_u16(&mut output, 0, u16_at(source, 0)?)?;
     write_u16(&mut output, 2, section_count)?;
-    write_u32(&mut output, 4, u32_at(data, 4)?)?;
+    write_u32(&mut output, 4, u32_at(source, 4)?)?;
     write_u32(&mut output, 8, new_symbol_pointer)?;
-    write_u32(&mut output, 12, symbol_count + 2)?;
+    write_u32(&mut output, 12, symbols.len() / 18)?;
     write_u16(&mut output, 16, 0)?;
-    write_u16(&mut output, 18, u16_at(data, 18)?)?;
-    Ok((output, records))
+    write_u16(&mut output, 18, u16_at(source, 18)?)?;
+    Ok(output)
 }

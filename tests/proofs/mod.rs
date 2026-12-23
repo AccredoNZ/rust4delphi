@@ -158,25 +158,25 @@ fn cleanup_generated(root: &Path) {
 }
 
 #[test]
-#[ignore = "Requires RAD Studio 37, MSVC 2019, Rust 1.97 Windows targets and x86 CDB"]
+#[ignore = "Requires RAD Studio 37, MSVC 2019, Rust 1.99.1 or later with the Windows targets and x86 CDB"]
 fn runtime_proofs_win32() {
     runtime::matrix(Arch::Win32);
 }
 
 #[test]
-#[ignore = "Requires RAD Studio 37, MSVC 2019 and Rust 1.97 Windows targets"]
+#[ignore = "Requires RAD Studio 37, MSVC 2019 and Rust 1.99.1 or later with the Windows targets"]
 fn runtime_proofs_win64() {
     runtime::matrix(Arch::Win64);
 }
 
 #[test]
-#[ignore = "Requires RAD Studio 37, MSVC 2019 and Rust 1.97 Windows targets"]
+#[ignore = "Requires RAD Studio 37, MSVC 2019 and Rust 1.99.1 or later with the Windows targets"]
 fn zlib_comparison_win32_and_win64() {
     zlib::matrix();
 }
 
 #[test]
-#[ignore = "Requires RAD Studio 37, MSVC 2019, Rust 1.97 Windows targets and native CDB"]
+#[ignore = "Requires RAD Studio 37, MSVC 2019, Rust 1.99.1 or later with the Windows targets and native CDB"]
 fn bound_pdb_mixed_stacks_win32_and_win64() {
     mixed_stack::matrix();
 }

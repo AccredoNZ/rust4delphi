@@ -49,7 +49,7 @@ fn remove_inside(root: &Path, directory: &Path) {
 }
 
 #[test]
-#[ignore = "Requires RAD Studio 37, MSVC 2019 and Rust 1.97 Windows targets"]
+#[ignore = "Requires RAD Studio 37, MSVC 2019 and Rust 1.99.1 or later with the Windows targets"]
 fn installed_package_builds_win32_and_win64_without_checkout() {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let root = repo.join("build/installed-package");
@@ -59,7 +59,6 @@ fn installed_package_builds_win32_and_win64_without_checkout() {
         Command::new("cargo")
             .current_dir(&repo)
             .args([
-                "+1.97.0",
                 "package",
                 "--locked",
                 "--allow-dirty",
@@ -88,7 +87,7 @@ fn installed_package_builds_win32_and_win64_without_checkout() {
     let install = root.join("install");
     run(
         Command::new("cargo")
-            .args(["+1.97.0", "install", "--locked", "--force", "--path"])
+            .args(["install", "--locked", "--force", "--path"])
             .arg(extracted.join(package_name))
             .arg("--root")
             .arg(&install)

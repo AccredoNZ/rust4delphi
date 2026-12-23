@@ -19,6 +19,8 @@ end;
 procedure DelphiRustInitialize;
 begin
   if DelphiRustInitialized then Exit;
+  DelphiRustInitializeTls;
+  DelphiRustInitializeStackCookie;
   {$IFDEF DELPHI_RUST_ALLOCATOR}
   System.IsMultiThread := True;
   {$ENDIF}
@@ -27,14 +29,11 @@ begin
   if NativeUInt(DelphiRustUnwindEndAddress) <= NativeUInt(DelphiRustUnwindStartAddress) then
     raise Exception.Create('Rust unwind table is empty');
   {$ENDIF}
-  EmutlsSlot := FlsAlloc(@ReleaseEmutls);
-  if EmutlsSlot = High(DWORD) then RaiseLastOSError;
   DelphiRustInitialized := True;
 end;
 
 procedure DelphiRustFinalize;
 begin
   if not DelphiRustInitialized then Exit;
-  if not FlsFree(EmutlsSlot) then RaiseLastOSError;
   DelphiRustInitialized := False;
 end;

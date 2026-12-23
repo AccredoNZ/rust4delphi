@@ -15,6 +15,7 @@ mod windows_tests;
 
 const PREFERRED: &[&str] = &[
     "kernel32.dll",
+    "ws2_32.dll",
     "kernelbase.dll",
     "ntdll.dll",
     "ucrtbase.dll",
@@ -28,6 +29,7 @@ const DIRECT: &[&str] = &[
     "ucrtbase.dll",
     "msvcrt.dll",
     "kernel32.dll",
+    "ws2_32.dll",
     "kernelbase.dll",
     "ntdll.dll",
     "oleaut32.dll",
@@ -257,6 +259,44 @@ fn provider<'a>(
             )
         })
 }
+/// Rust frees the values of a thread in FLS callbacks. Windows runs those of the
+/// main thread after Delphi stops its memory manager, so an exit procedure runs
+/// them first.
+const THREAD_DESTRUCTORS: &str = r"var
+  DelphiRustFlsCallbacks: array[0..4095] of Pointer;
+  DelphiRustNextExit: Pointer;
+  DelphiRustExitHooked: Boolean;
+function DelphiRustSystemFlsAlloc(Callback: Pointer): DWORD; stdcall; external 'kernel32.dll' name 'FlsAlloc';
+function DelphiRustFlsAlloc(Callback: Pointer): DWORD; stdcall;
+begin
+  Result := DelphiRustSystemFlsAlloc(Callback);
+  if Result <= High(DelphiRustFlsCallbacks) then DelphiRustFlsCallbacks[Result] := Callback;
+end;
+function DelphiRustFlsFree(Index: DWORD): BOOL; stdcall;
+begin
+  if Index <= High(DelphiRustFlsCallbacks) then DelphiRustFlsCallbacks[Index] := nil;
+  Result := FlsFree(Index);
+end;
+procedure DelphiRustRunThreadDestructors;
+type
+  TCallback = procedure(Value: Pointer); stdcall;
+var
+  Index: DWORD;
+  Value: Pointer;
+begin
+  ExitProc := DelphiRustNextExit;
+  for Index := 0 to High(DelphiRustFlsCallbacks) do
+    if DelphiRustFlsCallbacks[Index] <> nil then
+    begin
+      Value := FlsGetValue(Index);
+      if Value <> nil then
+      begin
+        FlsSetValue(Index, nil);
+        TCallback(DelphiRustFlsCallbacks[Index])(Value);
+      end;
+    end;
+end;
+";
 pub(super) fn prepare(
     inputs: &Inputs,
     dumpbin: &Path,
@@ -265,17 +305,17 @@ pub(super) fn prepare(
     declarations: &Path,
     bindings: &Path,
 ) -> Result<(), String> {
-    let skip = Regex::new(r"^_*(?:R[NICMX]|ZN[0-9]|DelphiRust|emutls|chkstk|fltused)")
+    let skip = Regex::new(r"^_*(?:R[NICMX]|ZN[0-9]|DelphiRust|chkstk|fltused)")
         .map_err(|e| e.to_string())?;
     let native=Regex::new(r"^(?:_*(?:Nt|Rtl|CxxFrameHandler|Reg|Create|Open|Close|Delete|Find|Get|Set|Read|Write|Query|Virtual|Heap|Fls|Tls|LoadLibrary|FreeLibrary|Wait|Sleep|Switch|Convert|Move|Remove|Process|BCrypt)|_*(?:floor|ceil|fmod|fma|pow|wcslen|atexit|all(div|rem)))").map_err(|e|e.to_string())?;
-    let static_runtime = &super::archive::RUNTIME[..13];
     let direct = undefined
         .iter()
         .filter(|s| {
             !s.starts_with("__imp_")
                 && !skip.is_match(s)
-                && !static_runtime.contains(&s.as_str())
-                && !(inputs.unwind && s.as_str() == "__CxxFrameHandler3")
+                // An abort build imports the frame handler directly.
+                && (!super::archive::RUNTIME.contains(&s.as_str())
+                    || (!inputs.unwind && s.as_str() == "__CxxFrameHandler3"))
         })
         .collect::<Vec<_>>();
     let slots = undefined
@@ -326,8 +366,20 @@ pub(super) fn prepare(
         for api in &slots {
             imports.push_str(&format!("  __imp_{api}: Pointer;\n"));
         }
+        let destructors = slots.contains("FlsAlloc");
+        if destructors {
+            imports.push_str(THREAD_DESTRUCTORS);
+        }
         imports.push_str("procedure BindImports;\nvar\n  Module: HMODULE;\nbegin\n");
         for api in slots {
+            if destructors && api == "FlsAlloc" {
+                imports.push_str("  __imp_FlsAlloc := @DelphiRustFlsAlloc;\n");
+                continue;
+            }
+            if destructors && api == "FlsFree" {
+                imports.push_str("  __imp_FlsFree := @DelphiRustFlsFree;\n");
+                continue;
+            }
             let export = provider(&exports, &BTreeSet::from([api.to_owned()]), PREFERRED)
                 .ok_or_else(|| {
                     format!(
@@ -337,6 +389,12 @@ pub(super) fn prepare(
                 })?;
             let dll = &export.dll;
             imports.push_str(&format!("  Module := LoadLibraryA('{dll}');\n  if Module = 0 then begin Writeln('Missing module: {dll}'); Flush(Output); ExitProcess(70); end;\n  __imp_{api} := GetProcAddress(Module, '{api}');\n  if __imp_{api} = nil then begin Writeln('Missing import: {dll}!{api}'); Flush(Output); ExitProcess(70); end;\n"));
+        }
+        if destructors {
+            imports.push_str(
+                "  if not DelphiRustExitHooked then begin DelphiRustExitHooked := True; \
+                 DelphiRustNextExit := ExitProc; ExitProc := @DelphiRustRunThreadDestructors; end;\n",
+            );
         }
         imports.push_str("end;\n");
     }

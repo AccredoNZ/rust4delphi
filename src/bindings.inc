@@ -1,4 +1,6 @@
 var
+  __imp_FormatMessageW: Pointer;
+  __imp_GetModuleHandleW: Pointer;
   __imp_CloseHandle: Pointer;
   __imp_CreateMutexA: Pointer;
   __imp_GetConsoleMode: Pointer;
@@ -135,4 +137,10 @@ begin
   Module := GetModuleHandle('kernel32.dll');
   __imp_lstrlenW := GetProcAddress(Module, 'lstrlenW');
   if __imp_lstrlenW = nil then begin Writeln('Missing import: kernel32.dll!lstrlenW'); Flush(Output); ExitProcess(70); end;
+  Module := GetModuleHandle('kernel32.dll');
+  __imp_FormatMessageW := GetProcAddress(Module, 'FormatMessageW');
+  if __imp_FormatMessageW = nil then begin Writeln('Missing import: kernel32.dll!FormatMessageW'); Flush(Output); ExitProcess(70); end;
+  Module := GetModuleHandle('kernel32.dll');
+  __imp_GetModuleHandleW := GetProcAddress(Module, 'GetModuleHandleW');
+  if __imp_GetModuleHandleW = nil then begin Writeln('Missing import: kernel32.dll!GetModuleHandleW'); Flush(Output); ExitProcess(70); end;
 end;
